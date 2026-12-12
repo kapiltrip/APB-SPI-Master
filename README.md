@@ -13,6 +13,33 @@ The four blocks have been simulated individually. Top-level integration is still
 | Shifter | [spi_shifter.v](rtl/spi_shifter.v) | [spi_shifter_tb.v](tb/spi_shifter_tb.v) | The two transfers load `0xC3` and `0x33`. Both receive `0xFF` with MISO held high during sampling. |
 | Slave select | [spi_slave_select.v](rtl/spi_slave_select.v) | [spi_slave_select_tb.v](tb/spi_slave_select_tb.v) | Stop mode releases the active-low select signal at 345 ps. The interrupted transfer produces no receive pulse. |
 
+## Repository structure
+
+```text
+APB-SPI-Master/
+├── rtl/                         Verilog design files
+├── tb/                          Block testbenches
+├── docs/
+│   ├── architecture/
+│   ├── design-decisions/
+│   ├── diagrams/
+│   ├── questions-and-answers/
+│   ├── observations/
+│   ├── debugging/
+│   ├── improvements/
+│   └── roadmap/
+├── verification/
+│   ├── test-plan/
+│   ├── simulation-results/
+│   └── waveforms/
+│       ├── apb-interface/
+│       ├── baud-generator/
+│       ├── shifter/
+│       └── slave-select/
+├── scripts/                     Simulation scripts
+└── README.md
+```
+
 ## Run a simulation
 
 Start ModelSim in the repository root. Paste the following into the Transcript to compile all four pairs and run the shifter testbench.
