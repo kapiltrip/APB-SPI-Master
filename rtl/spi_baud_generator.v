@@ -20,10 +20,12 @@ wire        pre_sclk_s;
 reg [11:0]  count_s;
 reg [11:0]  count1_s;
 wire [11:0] BaudRateDivisor;
+wire [11:0] half_period_s;
 
 // Baud Rate Divisor
 assign BaudRateDivisor = ((sppr_i+1)*(2**(spr_i+1)));
-assign BaudRateDivisor_o = BaudRateDivisor/2;
+assign half_period_s = BaudRateDivisor/2;
+assign BaudRateDivisor_o = half_period_s;
 
 // Logic to generate pre_sclk based on the cpol
 assign pre_sclk_s=cpol_i? 1'b1 : 1'b0;
@@ -34,7 +36,7 @@ always @(posedge PCLK or negedge PRESET_n) begin
         count_s<=12'b0;
         sclk_o <=pre_sclk_s;
     end else if((~ss_i) && (spi_mode_i == 2'b00 || (spi_mode_i == 2'b01 && (~spiswai_i))) ) begin
-        if(count_s==(BaudRateDivisor/2 - 1'b1)) begin
+        if(count_s == (half_period_s - 1'b1)) begin
             count_s<=12'b0;
             sclk_o <=~sclk_o;
         end else
@@ -53,7 +55,7 @@ always @(posedge PCLK or negedge PRESET_n) begin
     end else begin
         if((!cpha_i && cpol_i)||(cpha_i && !cpol_i)) begin //falling edge sampling data on miso
             if(sclk_o)
-                if(count_s == (BaudRateDivisor/2-2'b01))
+                if(count_s == (half_period_s - 1'b1))
                     miso_receive_sclk0_o <= 1'b1;
                 else
                     miso_receive_sclk0_o <= 1'b0;
@@ -61,7 +63,7 @@ always @(posedge PCLK or negedge PRESET_n) begin
                 miso_receive_sclk0_o <= 1'b0;
         end else begin //rising edge sampling data on miso
             if(~sclk_o)
-                if(count_s == (BaudRateDivisor/2-2'b01))
+                if(count_s == (half_period_s - 1'b1))
                     miso_receive_sclk_o <= 1'b1;
                 else
                     miso_receive_sclk_o <= 1'b0;
@@ -79,7 +81,7 @@ always @(posedge PCLK or negedge PRESET_n) begin
     end else begin
         if((!cpha_i && cpol_i)||(cpha_i && !cpol_i)) begin
             if(sclk_o)
-                if(count_s == (BaudRateDivisor/2-2'b10))
+                if(count_s == (half_period_s - 2))
                     mosi_send_sclk0_o <= 1'b1;
                 else
                     mosi_send_sclk0_o <= 1'b0;
@@ -87,7 +89,7 @@ always @(posedge PCLK or negedge PRESET_n) begin
                 mosi_send_sclk0_o <= 1'b0;
         end else begin
             if(~sclk_o)
-                if(count_s == (BaudRateDivisor/2-2'b10))
+                if(count_s == (half_period_s - 2))
                     mosi_send_sclk_o <= 1'b1;
                 else
                     mosi_send_sclk_o <= 1'b0;
