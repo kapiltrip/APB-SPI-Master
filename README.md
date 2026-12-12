@@ -13,6 +13,10 @@ The four blocks have been simulated individually. Top-level integration is still
 | Shifter | [spi_shifter.v](rtl/spi_shifter.v) | [spi_shifter_tb.v](tb/spi_shifter_tb.v) | The two transfers load `0xC3` and `0x33`. Both receive `0xFF` with MISO held high during sampling. |
 | Slave select | [spi_slave_select.v](rtl/spi_slave_select.v) | [spi_slave_select_tb.v](tb/spi_slave_select_tb.v) | Stop mode releases the active-low select signal at 345 ps. The interrupted transfer produces no receive pulse. |
 
+### Slave-select timing Q&A
+
+[Why does the counter check 63 for a 64-cycle transfer?](docs/questions-and-answers/README.md) Follow the last two clock periods in ModelSim and see why `receive_data_o` rises one clock after `rcv_s`.
+
 ## Repository structure
 
 ```text
