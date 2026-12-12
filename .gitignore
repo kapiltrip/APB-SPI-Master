@@ -1,0 +1,9 @@
+# Keep course materials, personal notes and generated simulator files out of Git.
+*
+!/.gitignore
+!/.gitattributes
+!/README.md
+!/rtl/
+!/rtl/*.v
+!/tb/
+!/tb/*.v
