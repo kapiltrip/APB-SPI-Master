@@ -7,3 +7,13 @@
 !/rtl/*.v
 !/tb/
 !/tb/*.v
+!/waveform-discussion/
+!/waveform-discussion/README.md
+!/waveform-discussion/apb-interface.md
+!/waveform-discussion/baud-generator.md
+!/waveform-discussion/shifter.md
+!/waveform-discussion/slave-select.md
+!/waveform-discussion/images/
+!/waveform-discussion/images/*/
+!/waveform-discussion/images/*/*.png
+!/waveform-discussion/images/*/*.jpg
