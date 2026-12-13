@@ -33,13 +33,7 @@ APB-SPI-Master/
 │   ├── improvements/
 │   └── roadmap/
 ├── verification/
-│   ├── test-plan/
-│   ├── simulation-results/
-│   └── waveforms/
-│       ├── apb-interface/
-│       ├── baud-generator/
-│       ├── shifter/
-│       └── slave-select/
+│   └── README.md                Planned verification material
 ├── scripts/                     Simulation scripts
 └── README.md
 ```
