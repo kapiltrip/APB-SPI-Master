@@ -3,6 +3,8 @@
 !/.gitignore
 !/.gitattributes
 !/README.md
+!/SPI Improvement Plan.md
+!/changes that I am making.md
 !/rtl/
 !/rtl/*.v
 !/tb/

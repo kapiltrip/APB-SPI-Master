@@ -4,6 +4,8 @@ This Verilog project covers four blocks of an 8-bit SPI master. An APB slave int
 
 The four blocks have been simulated individually. Top-level integration is still pending.
 
+[SPI improvement plan](SPI%20Improvement%20Plan.md) · [Change log](changes%20that%20I%20am%20making.md)
+
 **[Waveform discussion and index](waveform-discussion/README.md)** · Follow the APB data register from 135 to 165 ps, trace both shifter transfers and compare a completed byte with a transfer cut short by Stop mode.
 
 [APB interface](waveform-discussion/apb-interface.md) · [Baud generator](waveform-discussion/baud-generator.md) · [Shifter](waveform-discussion/shifter.md) · [Slave select](waveform-discussion/slave-select.md)
@@ -30,6 +32,8 @@ APB-SPI-Master/
 │   ├── shifter.md               Bit order and receive timing
 │   ├── slave-select.md          Frame length and Stop mode
 │   └── images/                  Screenshots and plots by block
+├── SPI Improvement Plan.md      Observed failures and planned tests
+├── changes that I am making.md  Change log and test results
 └── README.md
 ```
 
