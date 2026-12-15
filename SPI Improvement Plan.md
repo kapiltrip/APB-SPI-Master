@@ -11,8 +11,8 @@ One successful write to `SPI_DR` should start **one full-duplex transfer**. Afte
 | File | Observed at [c04f56a][baseline] | Change |
 |---|---|---|
 | [spi_apb_slave_tb.v][apb-tasks] | The bench dropped `PENABLE` early on all five accesses. | **Done.** The bench holds `PENABLE` through the rising `PCLK` edge that samples `PREADY=1`. |
-| [spi_apb_interface.v][tx-start] | `0x00` never started. An `0xFF` echo started twice with `PWDATA_i` held constant. | Pulse `send_data_o` once per accepted write to address 5. |
-| [spi_apb_interface.v][write-decode] | Writing `SPI_SR` started SPI. A busy write changed `SPI_BR` despite `PSLVERR_o`. | Gate register writes on success and remove the default write to `SPI_DR`. |
+| [spi_apb_interface.v][tx-start] | `0x00` gave no start. An `0xFF` echo gave two start pulses with `PWDATA_i` held constant. | **Done.** [One request per accepted write](waveform-discussion/apb-interface.md#why-does-an-echo-produce-only-one-start) across all 256 echoes. |
+| [spi_apb_interface.v][write-decode] | Writing `SPI_SR` requested a transfer. A busy write changed `SPI_BR` despite `PSLVERR_o`. | **Done.** Only successful writes to address 5 load the transmit slot. Busy writes leave the registers unchanged. |
 | [spi_baud_generator.v][baud-strobes] | With `sppr_i=spr_i=0`, 16 SCLK edges produced no MOSI launch strobes. | Replace `half_period_s - 2` with edge enables that work at one PCLK per half-period. |
 | [spi_shifter_tb.v][shifter-tasks] | In mode 0, `ss` rose at 695 ps. SCLK returned low at 705 ps. | Wait for the final trailing edge before releasing `ss`. |
 
@@ -28,9 +28,9 @@ ModelSim captured the APB and shifter timing. Icarus Verilog reproduced the regi
 
 ### APB registers
 
-- [ ] [spi_apb_interface.v][access] — Gate `wr_enb` and `rd_enb` on successful completion. Block writes to `SPI_SR` (3) and reserved addresses 4, 6 and 7.
-- [ ] [spi_apb_interface.v][tx-start] — Replace `SPI_DR == PWDATA_i` with `tx_pending`. Set it on an accepted write to address 5 and clear it on shifter load.
-- [ ] [spi_apb_interface.v][status] — Set `SPIF` only on receive, including `0x00`. Derive `SPTEF` from TX buffer availability.
+- [x] [spi_apb_interface.v](rtl/spi_apb_interface.v#L104-L149) — Gate `wr_enb` and `rd_enb` on successful completion. Ignore writes to `SPI_SR` (3) and reserved addresses 4, 6 and 7.
+- [x] [spi_apb_interface.v](rtl/spi_apb_interface.v#L113-L149) — Set `tx_pending` on an accepted write to address 5. Hold the byte until the shifter can load it. Check `SPISWAI` in Wait and derive `SPTEF` from slot availability.
+- [ ] [spi_apb_interface.v](rtl/spi_apb_interface.v#L237-L251) — Set `SPIF` on receive, including `0x00`. Define when a read clears it.
 - [ ] [spi_apb_interface.v][rx-collision] — If `receive_data_i` arrives during a read, keep `SPIF` set for the new byte. Flag any overrun.
 - [ ] [spi_apb_slave_tb.v][apb-checks] — Check `SPI_SR` reset (`0x20`), `SPI_CR_2` and `SPI_BR` masks (`0x1B`, `0x77`) and unchanged configuration on `PSLVERR`.
 
@@ -85,9 +85,7 @@ ModelSim captured the APB and shifter timing. Icarus Verilog reproduced the regi
 [baseline]: https://github.com/kapiltrip/APB-SPI-Master/tree/c04f56ad29c922b2bb13329ea8713c4ae6ea7910
 [write-decode]: https://github.com/kapiltrip/APB-SPI-Master/blob/c04f56ad29c922b2bb13329ea8713c4ae6ea7910/rtl/spi_apb_interface.v#L102-L127
 [apb-tasks]: https://github.com/kapiltrip/APB-SPI-Master/blob/c04f56ad29c922b2bb13329ea8713c4ae6ea7910/tb/spi_apb_slave_tb.v#L72-L195
-[access]: https://github.com/kapiltrip/APB-SPI-Master/blob/c04f56ad29c922b2bb13329ea8713c4ae6ea7910/rtl/spi_apb_interface.v#L102-L127
 [tx-start]: https://github.com/kapiltrip/APB-SPI-Master/blob/c04f56ad29c922b2bb13329ea8713c4ae6ea7910/rtl/spi_apb_interface.v#L120-L137
-[status]: https://github.com/kapiltrip/APB-SPI-Master/blob/c04f56ad29c922b2bb13329ea8713c4ae6ea7910/rtl/spi_apb_interface.v#L227-L246
 [rx-collision]: https://github.com/kapiltrip/APB-SPI-Master/blob/c04f56ad29c922b2bb13329ea8713c4ae6ea7910/rtl/spi_apb_interface.v#L113-L137
 [apb-checks]: https://github.com/kapiltrip/APB-SPI-Master/blob/c04f56ad29c922b2bb13329ea8713c4ae6ea7910/tb/spi_apb_slave_tb.v#L197-L211
 [baud-strobes]: https://github.com/kapiltrip/APB-SPI-Master/blob/c04f56ad29c922b2bb13329ea8713c4ae6ea7910/rtl/spi_baud_generator.v#L34-L99

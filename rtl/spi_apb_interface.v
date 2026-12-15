@@ -14,7 +14,7 @@ module spi_apb_interface(input PCLK,
     output                              PSLVERR_o,
     input                               ss_i,
     input [`SPI_APB_DATA_WIDTH-1:0]     data_miso_i,
-    output reg                          send_data_o,
+    output                              send_data_o,
     input                               receive_data_i,
     input                               tip_i,
     output reg [`SPI_APB_DATA_WIDTH-1:0] data_mosi_o,
@@ -50,10 +50,14 @@ wire     spe;
 wire     modf;
 wire     ssoe;
 wire     modfen;
-reg      sptef;
+wire     sptef;
 reg      spif;
+wire     apb_done;
 wire     wr_enb;
 wire     rd_enb;
+wire     dr_selected;
+reg      tx_pending;
+wire     tx_mode_ok;
 
 //--REGISTERS--
 reg [7:0] SPI_CR_1;
@@ -97,44 +101,51 @@ always @(*) begin
     endcase
 end
 
-// Logic to up date the PREADY_i and PSLVERR_o
-// By apb slave to apb master 
-assign PREADY_o = (STATE==ENABLE)?1'b1:1'b0;  // in access phase 
-assign PSLVERR_o = (STATE==ENABLE)? tip_i:1'b0; 
+// Accept bus reads and writes only on a completed, error-free APB access.
+assign PREADY_o = (STATE == ENABLE);
+assign apb_done = PSEL_i && PENABLE_i && PREADY_o;
+assign dr_selected = (PADDR_i == 3'b101);
+// A second write must not overwrite a byte waiting for the shifter.
+assign PSLVERR_o = apb_done && (tip_i || (PWRITE_i && dr_selected && tx_pending));
+assign wr_enb = apb_done && PWRITE_i && !PSLVERR_o;
+assign rd_enb = apb_done && !PWRITE_i && !PSLVERR_o;
 
-// Logic to generate the Write Enable and Read Enable
-assign wr_enb = PWRITE_i && (STATE == ENABLE);  // allowing apb master to write to apb slave which is inside spi master . 
+// The shifter and slave-select controller sample this request on the same edge.
+assign tx_mode_ok = (spi_mode_o == spi_run) ||
+                    (spi_mode_o == spi_wait && !spiswai_o);
+assign send_data_o = tx_pending && mstr_o && !tip_i && tx_mode_ok;
+// The transmit slot is free once the shifter takes the byte.
+assign sptef = !tx_pending;
 
-assign rd_enb = !PWRITE_i && (STATE == ENABLE);
-
-
-// Logic to update the CSR and the send the data to shift register
-// Data Register updated with miso data when receive_data is asserted
+// Address 5 has independent transmit and receive paths.
 always @(posedge PCLK or negedge PRESET_n) begin
     if (!PRESET_n) begin
-        SPI_CR_1    <= 8'b0000_0100;  // default value is 4 
+        SPI_CR_1    <= 8'b0000_0100;
         SPI_CR_2    <= 8'b0000_0000;
         SPI_BR      <= 8'b0000_0000;
         SPI_DR      <= 8'b0000_0000;
-        send_data_o <= 1'b0;
-    end else if (wr_enb) begin
-        case(PADDR_i)  // given in setup phase itself 
-            3'b000: SPI_CR_1 <= PWDATA_i;
-            3'b001: SPI_CR_2 <= (PWDATA_i & cr2_mask);
-            3'b010: SPI_BR   <= (PWDATA_i & br_mask);
-            3'b101: SPI_DR   <= PWDATA_i;  // master write data here 
-            default:SPI_DR   <= PWDATA_i;
-        endcase
-    end else if (((SPI_DR == PWDATA_i) && (SPI_DR != data_miso_i)) && (spi_mode_o == spi_run || spi_mode_o == spi_wait)) begin
-        // Condition : 
-        send_data_o <= 1'b1;  // data is available to be transmitted 
-        data_mosi_o <= SPI_DR;
-        SPI_DR      <= 8'b0;
-    end else if(receive_data_i && (spi_mode_o == spi_run || spi_mode_o == spi_wait)) begin
-        SPI_DR      <= data_miso_i;
-        send_data_o <= 1'b0;
+        data_mosi_o <= 8'b0000_0000;
+        tx_pending  <= 1'b0;
     end else begin
-        send_data_o <= 1'b0;
+        if (wr_enb) begin
+            case (PADDR_i)
+                3'b000: SPI_CR_1 <= PWDATA_i;
+                3'b001: SPI_CR_2 <= PWDATA_i & cr2_mask;
+                3'b010: SPI_BR   <= PWDATA_i & br_mask;
+                default: ;  // No configuration register selected.
+            endcase
+        end
+
+        if (wr_enb && dr_selected) begin
+            data_mosi_o <= PWDATA_i;
+            tx_pending  <= 1'b1;
+        end else if (send_data_o) begin
+            tx_pending <= 1'b0;
+        end
+
+        // A received byte can arrive on the same edge as a transmit handoff.
+        if (receive_data_i && (spi_mode_o == spi_run || spi_mode_o == spi_wait))
+            SPI_DR <= data_miso_i;
     end
 end
 // Reading is done by APB master here, and the registers will be filled by spi master , like dr , sr , and also the others cr1 and cr2 
@@ -229,25 +240,12 @@ always @(*) begin //change in schematic
         SPI_SR = 8'b0010_0000;
 
     end else begin
-        if(SPI_DR==8'b0000_0000) begin
-            sptef =1'b1;
-        end else begin
-            sptef =1'b0;
-        end 
         if(SPI_DR!=8'b0000_0000) begin
             spif =1'b1;
         end else begin
             spif =1'b0;
         end 
-        // spie (receive interrupt {saying that im able to receive more data })
-        // sptif  transmit interrupt , saying that, im ready to transmit more data outwards 
-        // modf is mode fault assign modf = (~ss_o && mstr_o && modefen && ~ss_oe)
         SPI_SR = {spif, 1'b0, sptef, modf, 4'b0};
-        // sptef tells that the transmit register is empty i.e the data reg is empty 
-
-        // spif tells if , the  spi transfer is completed and the received data is ready to be read . 
-        // sptef , transmission is done and the transmit register i.e dr is ready to be filled with new data 
-        
     end
 end
 

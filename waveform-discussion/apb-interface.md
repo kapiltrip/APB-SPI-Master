@@ -2,13 +2,15 @@
 
 [Waveform index](README.md) · [spi_apb_interface.v](../rtl/spi_apb_interface.v) · [spi_apb_slave_tb.v](../tb/spi_apb_slave_tb.v) · [Revision](#revision)
 
-The original bench changed the registers without completing a single APB handshake. The corrected bench completes **four writes and one read** with the same RTL. Compare the new timing plot with the [six original screenshots](#original-run).
+The master writes `CF` at 155 ps and reads `FF` at 195 ps. Follow the request bit and the two bytes separately. The [original run](#original-run) shows how a register could change even when the APB handshake failed.
 
 ## Questions
 
 | Question | Where to look |
 | --- | --- |
-| [When does the master complete a transfer?](#when-does-the-master-complete-a-transfer) | Corrected run, 155 and 195 ps |
+| [When does the master complete a transfer?](#when-does-the-master-complete-a-transfer) | Current run, 155 and 195 ps |
+| [Why does an echo produce only one start?](#why-does-an-echo-produce-only-one-start) | The `tx_pending` flip-flop, shifter load and receive path |
+| [When can a pending byte leave in Wait mode?](#when-can-a-pending-byte-leave-in-wait-mode) | `SPISWAI`, `MSTR` and `tip_i` |
 | [Why is PREADY still low?](#why-is-pready-still-low) | 65, 72 and 75 ps |
 | [Why does CR2 store 02 instead of C2?](#why-does-cr2-store-02-instead-of-c2) | Cursors at 84 and 201 ps |
 | [Who generates wr_enb?](#who-generates-wr_enb) | 135 ps, entry into ENABLE |
@@ -23,21 +25,70 @@ The original bench changed the registers without completing a single APB handsha
 
 ![Corrected ModelSim trace with PSEL, PENABLE and PREADY high before 155 and 195 ps. At 195 ps read_data captures FF as PRDATA returns to zero.](images/apb-interface/apb-completion.png)
 
-*15 December 2026 · ModelSim 2020.1 · The yellow markers show the two completed accesses to `SPI_DR` at address `101`. The three configuration writes completed earlier at 55, 85 and 115 ps.*
+*15 December 2026 · ModelSim 2020.1 · The yellow markers show the write and read at address `101`. The three configuration writes completed earlier at 55, 85 and 115 ps.*
 
 | Time | What to check in the corrected run |
 | --- | --- |
 | 145 ps ↑ | `PREADY` is still low when the master samples it. It rises just after the edge. `PENABLE` stays high. |
-| **155 ps ↑** | `PWRITE = 1`. The master sends `CF` on `PWDATA` and the APB slave stores it in `SPI_DR`. The bench lowers `PENABLE` and `PSEL` at 160 ps. |
-| 175 ps ↑ | The transmit path takes `CF`. `send_data` rises and `SPI_DR` clears. |
-| 185 ps ↑ | The receive path stores `FF`. `PRDATA` and `PREADY` settle after this edge. |
+| **155 ps ↑** | The write completes. `mosi_data` takes `CF`. `tx_pending` and `send_data` rise together because the transmitter is ready. |
+| 165 ps ↑ | The shifter can load `CF` on this edge. `tx_pending` and `send_data` then drop. The output still holds `CF`. |
+| 175 ps ↑ | The bench has asserted `receive_data`. The receive register `SPI_DR` captures `FF`. |
+| 185 ps ↑ | The read mux presents `FF` on `PRDATA` and `PREADY` rises after the edge. |
 | **195 ps ↑** | `PWRITE = 0`. The master copies `PRDATA` into `read_data`. The bus output returns to `00` while the saved byte stays `FF`. The bench releases the bus at 200 ps. |
 
 [`apb_access`](../tb/spi_apb_slave_tb.v#L73-L85) checks `PREADY` at each rising edge. The [read task](../tb/spi_apb_slave_tb.v#L143-L156) saves the byte immediately when that wait ends. [`apb_idle`](../tb/spi_apb_slave_tb.v#L87-L93) lowers both controls on the following falling edge. For [consecutive configuration writes](../tb/spi_apb_slave_tb.v#L95-L126), `PSEL` stays high and `PENABLE` goes low for the next setup cycle.
 
+## Why does an echo produce only one start?
+
+![D flip-flop for tx_pending. An accepted write sets D. The Q feedback holds the request until send_data_o is sampled high.](images/apb-interface/tx-pending.png)
+
+The [address 5 logic](../rtl/spi_apb_interface.v#L104-L149) uses one flip-flop to remember the request. The lower AND gate sets it on an accepted data write. The upper AND gate holds the request while the transmitter is unavailable. When the [shifter](../rtl/spi_shifter.v#L31-L41) and [slave-select controller](../rtl/spi_slave_select.v#L31-L38) sample `send_data_o = 1`, the feedback path clears the bit on that same rising edge. `PRESET_n = 0` clears it asynchronously.
+
+The write and read paths share address `101`. A write saves `PWDATA_i` in `data_mosi_o`. A receive pulse in Run or Wait saves `data_miso_i` in `SPI_DR`. These operations can happen together. `SPTEF` reports whether the transmit slot is free, even when the saved byte is zero.
+
+**Try an echo of `A5`.** In this separate APB test, `PWDATA` stays at `A5` and the parallel receive bus returns to zero after one clock, as it does at the [shifter output](../rtl/spi_shifter.v#L40-L41).
+
+| Rising edge | What the current interface does |
+| --- | --- |
+| 155 ps | Accepts the write of `A5` and raises the request. |
+| 165 ps | Hands off `A5` and clears `tx_pending`. |
+| 175 ps | Stores the echoed `A5` with `tx_pending = 0`. |
+| 185 ps | Keeps the received byte. The [old comparison](https://github.com/kapiltrip/APB-SPI-Master/blob/706a62ed92c4382069c5cae7b1e5da89eb507209/rtl/spi_apb_interface.v#L128-L135) would have seen `A5 == A5` and `A5 != 00`, raised a second request and cleared the byte. |
+| 195 ps | Returns `A5` to the master. |
+
+<details>
+<summary>Replay the A5 echo in ModelSim</summary>
+
+Load `spi_apb_slave_tb` using the [simulation instructions](../README.md#run-a-simulation). Before `run -all`, enter these commands at time zero. The receive pulse models the parallel output of the shifter. Reload the simulation to restore the original stimulus.
+
+```tcl
+force -freeze sim:/spi_apb_slave_tb/PWDATA 8'hA5 129ps
+force -freeze sim:/spi_apb_slave_tb/miso_data 8'h00 129ps, 8'hA5 170ps, 8'h00 180ps
+force -freeze sim:/spi_apb_slave_tb/receive_data 0 129ps, 1 170ps, 0 180ps
+```
+
+</details>
+
+ModelSim checked all 256 echoes with one start and matching readback per write. A separate four-block loopback test counted [256 complete mode 0 frames](../changes%20that%20I%20am%20making.md#15-december-2026). The receive flag `SPIF` still depends on `SPI_DR` being nonzero, so a received `00` reads back correctly but leaves `SPIF` low.
+
+## When can a pending byte leave in Wait mode?
+
+A new start requires master mode (`mstr_o = 1`) and an idle transmitter (`tip_i = 0`). A receive pulse can still deliver a byte that has already completed. The [clock generator](../rtl/spi_baud_generator.v#L34-L47) and [slave-select controller](../rtl/spi_slave_select.v#L31-L58) apply the same mode check.
+
+| Mode | `SPISWAI` | Action on a pending byte |
+| --- | --- | --- |
+| Run | 0 or 1 | Send |
+| Wait | 0 | Send |
+| Wait | 1 | Hold |
+| Stop | 0 or 1 | Hold |
+
+With `SPE = 0`, a write that sets `SPISWAI` in Wait can leave the mode register in Wait for one more clock before Stop. Checking `SPISWAI` closes that gap. Compare the [two Wait waveforms](slave-select.md#what-happens-if-the-same-frame-enters-wait).
+
+A second write to address 5 while `tx_pending = 1` returns `PSLVERR` and preserves the first byte. Writes during `tip_i = 1` leave the configuration unchanged. Writes to the status register or reserved addresses cannot start a transfer.
+
 ## Original run
 
-The screenshots, comparison runs and times below use [the original testbench at c04f56a](https://github.com/kapiltrip/APB-SPI-Master/blob/c04f56ad29c922b2bb13329ea8713c4ae6ea7910/tb/spi_apb_slave_tb.v). Here `wr_enb` rises just after 135 ps. At 145 ps the cursor shows `CF` in `SPI_DR` even though `PENABLE` went low early. Follow the bus pins and the internal write enable separately.
+The six screenshots and comparison runs below use [the original RTL and testbench at c04f56a](https://github.com/kapiltrip/APB-SPI-Master/tree/c04f56ad29c922b2bb13329ea8713c4ae6ea7910). Here `wr_enb` rises just after 135 ps. At 145 ps the cursor shows `CF` in `SPI_DR` even though `PENABLE` went low early. Follow the bus pins and the internal write enable separately.
 
 ### Why is PREADY still low?
 
@@ -52,15 +103,15 @@ The screenshots, comparison runs and times below use [the original testbench at 
 | 70–72 ps | `PENABLE` rises at 70 ps. | `next_state` changes to `ENABLE`. The registered `STATE` still says `SETUP`. |
 | 75 ps ↑ | The request is still present. | `STATE` becomes `ENABLE` (`10`). `PREADY` and `wr_enb` rise. |
 
-`PREADY` tells the APB requester whether the peripheral can complete the access. The [state machine and output logic](../rtl/spi_apb_interface.v#L66-L108) decode it from `STATE == ENABLE`. The word **Access** describes the APB phase. This version of the RTL names the corresponding internal state **ENABLE**.
+`PREADY` tells the APB requester whether the peripheral can complete the access. The [state machine and output logic](https://github.com/kapiltrip/APB-SPI-Master/blob/c04f56ad29c922b2bb13329ea8713c4ae6ea7910/rtl/spi_apb_interface.v#L66-L108) decode it from `STATE == ENABLE`. The word **Access** describes the APB phase. This version of the RTL names the corresponding internal state **ENABLE**.
 
-There is a second state machine here. At 65 ps, [the SPI operating mode](../rtl/spi_apb_interface.v#L189-L224) actually does change from Wait to Run because the earlier CR1 write set `spe`. That change has no direct control over `PREADY`.
+There is a second state machine here. At 65 ps, [the SPI operating mode](https://github.com/kapiltrip/APB-SPI-Master/blob/c04f56ad29c922b2bb13329ea8713c4ae6ea7910/rtl/spi_apb_interface.v#L189-L224) actually does change from Wait to Run because the earlier CR1 write set `spe`. That change has no direct control over `PREADY`.
 
 ### Why does CR2 store 02 instead of C2?
 
 ![ModelSim cursors at 84 and 201 ps with C2 on PWDATA before the CR2 register changes to 02](images/apb-interface/apb-cursors-84-201ps.png)
 
-At the first yellow cursor, **84 ps**, `PREADY` and `wr_enb` are high, but `SPI_CR_2` is still `00`. Move one picosecond to the right. At **85 ps** the register samples the write and stores only the writable bits. The [register masks](../rtl/spi_apb_interface.v#L40-L42) and [address decoder](../rtl/spi_apb_interface.v#L113-L127) explain all three configuration writes.
+At the first yellow cursor, **84 ps**, `PREADY` and `wr_enb` are high, but `SPI_CR_2` is still `00`. Move one picosecond to the right. At **85 ps** the register samples the write and stores only the writable bits. The [register masks](https://github.com/kapiltrip/APB-SPI-Master/blob/c04f56ad29c922b2bb13329ea8713c4ae6ea7910/rtl/spi_apb_interface.v#L40-L42) and [address decoder](https://github.com/kapiltrip/APB-SPI-Master/blob/c04f56ad29c922b2bb13329ea8713c4ae6ea7910/rtl/spi_apb_interface.v#L113-L127) explain all three configuration writes.
 
 | Address | Register | Input | Operation | Result after the edge |
 | --- | --- | --- | --- | --- |
@@ -76,7 +127,7 @@ CR2 retains bit 1, which drives `spiswai_o`. In CR1, `F4` sets the master and en
 
 ![ModelSim at 135 ps showing address 101, data CF, wr_enb high and SPI_DR still 00](images/apb-interface/apb-enable-135ps.png)
 
-**The APB slave generates it locally.** The requester drives `PSEL`, `PENABLE`, `PWRITE`, the address and the write data. The [interface](../rtl/spi_apb_interface.v#L102-L108) uses the registered state to produce these signals.
+**The APB slave generates it locally.** The requester drives `PSEL`, `PENABLE`, `PWRITE`, the address and the write data. The [interface](https://github.com/kapiltrip/APB-SPI-Master/blob/c04f56ad29c922b2bb13329ea8713c4ae6ea7910/rtl/spi_apb_interface.v#L102-L108) uses the registered state to produce these signals.
 
 | Signal | Condition in this RTL | What it controls |
 | --- | --- | --- |
@@ -103,7 +154,7 @@ The register still changes because `wr_enb` depends on the stored state and `PWR
 
 ![ModelSim at 150 ps with receive_data high, miso_data FF and the previous CF still in SPI_DR](images/apb-interface/apb-receive-150ps.png)
 
-At the cursor the [original bench drives](https://github.com/kapiltrip/APB-SPI-Master/blob/c04f56ad29c922b2bb13329ea8713c4ae6ea7910/tb/spi_apb_slave_tb.v#L197-L211) `miso_data = FF` and `receive_data = 1`. The clock has just **fallen**. There are 5 ps until the next rising edge. The extra 10 ps comes from the order of the [three competing branches](../rtl/spi_apb_interface.v#L120-L138).
+At the cursor the [original bench drives](https://github.com/kapiltrip/APB-SPI-Master/blob/c04f56ad29c922b2bb13329ea8713c4ae6ea7910/tb/spi_apb_slave_tb.v#L197-L211) `miso_data = FF` and `receive_data = 1`. The clock has just **fallen**. There are 5 ps until the next rising edge. The extra 10 ps comes from the order of the [three competing branches](https://github.com/kapiltrip/APB-SPI-Master/blob/c04f56ad29c922b2bb13329ea8713c4ae6ea7910/rtl/spi_apb_interface.v#L120-L138).
 
 ![ModelSim data plot showing the APB write enable, CF handoff, FF capture and readback across four rising edges](images/apb-interface/apb-handoff.png)
 
@@ -117,7 +168,7 @@ At the cursor the [original bench drives](https://github.com/kapiltrip/APB-SPI-M
 
 **Does a received byte need `wr_enb`?** No. The SPI receive path can update the same register independently. With reset released, an APB write takes priority, followed by transmit, then receive. The latter two require Run or Wait. If `receive_data` were high only at 155 ps, this example would miss the incoming byte. Here it stays high until 190 ps.
 
-**Where does the byte go?** `mosi_data` carries eight parallel bits to the shifter. The serial pin is `mosi_o`. In the opposite direction, [the read mux](../rtl/spi_apb_interface.v#L143-L155) exposes `SPI_DR` at address `101` while `rd_enb` is high. The [original read task](https://github.com/kapiltrip/APB-SPI-Master/blob/c04f56ad29c922b2bb13329ea8713c4ae6ea7910/tb/spi_apb_slave_tb.v#L175-L195) drops `PENABLE` at 170 ps, so the visible `FF` window alone cannot establish that an APB master sampled it.
+**Where does the byte go?** `mosi_data` carries eight parallel bits to the shifter. The serial pin is `mosi_o`. In the opposite direction, [the read mux](https://github.com/kapiltrip/APB-SPI-Master/blob/c04f56ad29c922b2bb13329ea8713c4ae6ea7910/rtl/spi_apb_interface.v#L143-L155) exposes `SPI_DR` at address `101` while `rd_enb` is high. The [original read task](https://github.com/kapiltrip/APB-SPI-Master/blob/c04f56ad29c922b2bb13329ea8713c4ae6ea7910/tb/spi_apb_slave_tb.v#L175-L195) drops `PENABLE` at 170 ps, so the visible `FF` window alone cannot establish that an APB master sampled it.
 
 ### Does SPIF prove a byte arrived?
 
@@ -135,7 +186,7 @@ At the cursor the [original bench drives](https://github.com/kapiltrip/APB-SPI-M
 | 155 ps | `00` | 0 | 1 | `20` | Outgoing byte handed off |
 | 165 ps | `FF` | 1 | 0 | `80` | Incoming byte copied |
 
-[The status block](../rtl/spi_apb_interface.v#L227-L251) forces `SPI_SR = 20` during reset. After reset it tests whether `SPI_DR` is zero. With `modf = 0` here, that gives the two values above. That makes a valid zero byte worth testing.
+[The status block](https://github.com/kapiltrip/APB-SPI-Master/blob/c04f56ad29c922b2bb13329ea8713c4ae6ea7910/rtl/spi_apb_interface.v#L227-L251) forces `SPI_SR = 20` during reset. After reset it tests whether `SPI_DR` is zero. With `modf = 0` here, that gives the two values above. That makes a valid zero byte worth testing.
 
 ### What if the byte is zero or the receive pulse is shorter?
 
@@ -169,21 +220,28 @@ force -freeze sim:/spi_apb_slave_tb/receive_data 0 160ps
 ## Revision
 
 <details>
-<summary>If PREADY rises just after 135 ps, when should the master lower PENABLE?</summary>
+<summary>Can two different bytes cause the old circuit to request a second transfer?</summary>
 
-Hold `PENABLE` high through **145 ps**, the next rising edge, assuming `PSEL` and `PREADY` remain high. With this bench's falling-edge stimulus, lower `PENABLE` at **150 ps**. The [corrected run](#when-does-the-master-complete-a-transfer) starts the data write one clock later, so those two events occur at 155 and 160 ps.
+Yes. Send `CF`, then change `PWDATA` to `A5` after the handoff and receive `A5`. The old comparison used the live bus value. In the current circuit, [only an accepted write to address 5](#why-does-an-echo-produce-only-one-start) sets the pending bit.
 
 </details>
 
 <details>
-<summary>At 135 ps, which value of wr_enb did the register actually sample?</summary>
+<summary>If PREADY rises just after 135 ps, when should the master lower PENABLE?</summary>
+
+Hold `PENABLE` high through **145 ps**, the next rising edge, assuming `PSEL` and `PREADY` remain high. With this bench's falling-edge stimulus, lower `PENABLE` at **150 ps**. The [current run](#when-does-the-master-complete-a-transfer) starts the data write one clock later, so those two events occur at 155 and 160 ps.
+
+</details>
+
+<details>
+<summary>In the original run at 135 ps, which value of wr_enb did the register actually sample?</summary>
 
 Zero. The high value displayed at 135 ps is the result of entering `ENABLE`. The write uses that high level at [145 ps](#which-edge-writes-cf).
 
 </details>
 
 <details>
-<summary>If receive_data went low at 160 ps, would FF enter SPI_DR?</summary>
+<summary>In the original run, if receive_data went low at 160 ps, would FF enter SPI_DR?</summary>
 
 No. The transmit branch wins at 155 ps and the receive request would be gone by [165 ps](#why-does-ff-wait-until-165-ps).
 
@@ -196,6 +254,6 @@ Yes. A received zero and a missed request can both leave `SPI_SR = 20`. Compare 
 
 </details>
 
-[Source notes](README.md#evidence-and-references) · [Arm AMBA APB, chapter 3](https://documentation-service.arm.com/static/60d5b505677cf7536a55c245#page=20) · *ModelSim User’s Manual*, v2020.1, pp. 315–316 · Maven Silicon, 2 December, slide 20 and 9 December, 29:34, 1:39:19 and 1:48:39.
+[Source notes](README.md#evidence-and-references) · [Arm AMBA APB, chapter 3](https://documentation-service.arm.com/static/60d5b505677cf7536a55c245#page=20) · *ModelSim User’s Manual*, v2020.1, pp. 315–316 · Maven Silicon, 2 December, slides 18 and 20, 7 December, slide 53, and 9 December, slides 62, 71 and 74. The pending-bit circuit is a project revision.
 
 [Back to questions](#questions) · [Waveform index](README.md) · [Next · Baud generator](baud-generator.md)
