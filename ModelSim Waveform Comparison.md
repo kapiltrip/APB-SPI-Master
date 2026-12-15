@@ -2,7 +2,9 @@
 
 **Old** [`37c784c`](https://github.com/kapiltrip/APB-SPI-Master/tree/37c784cb810461ac54dc8618251c45917f32da36) · **New** [`e8cbb65`](https://github.com/kapiltrip/APB-SPI-Master/tree/e8cbb657f00a721ddf73c36921e3feb463e1cf96) · [Code changes](changes%20that%20I%20am%20making.md) · [Waveforms by block](waveform-discussion/README.md)
 
-Each pair shows the old ModelSim waveform above the new one over the same time window. **Follow the vertical marker.** Read the inputs just to its left and the register updates just to its right. One `PCLK` cycle is 10 ps. Byte values are hexadecimal.
+Each pair shows the old ModelSim waveform above the new one over the same time window. **Follow the yellow cursor.** Read the inputs just to its left and the register updates just to its right. The value column shows the signals at the cursor. A red trace with `X` means the value is unknown. One `PCLK` cycle is 10 ps. Byte values are hexadecimal.
+
+Open **Full signal view** below any comparison to see both runs with the surrounding signals. Shared rows stay in the same order. The new design adds signals such as `apb_done` and `tx_pending`.
 
 ## Index
 
@@ -34,6 +36,19 @@ Each run uses its own version of [spi_apb_slave_tb.v](tb/spi_apb_slave_tb.v). Th
 
 **Improved.** The new master starts with `PSEL` and `PENABLE` low. It holds the first access through 55 ps, then keeps `PSEL` high and drops `PENABLE` for the next setup. The second write completes at 85 ps.
 
+<details>
+<summary>Full signal view · APB bus, state, registers and SPI signals</summary>
+
+**Old · 55 ps**
+
+![Old ModelSim full signal view for back-to-back configuration writes at 55 ps.](waveform-discussion/images/comparison/bus-setup-old-full.png)
+
+**New · 55 ps**
+
+![New ModelSim full signal view for back-to-back configuration writes at 55 ps.](waveform-discussion/images/comparison/bus-setup-new-full.png)
+
+</details>
+
 ### 02 The write completion edge
 
 **Old · 145 ps**
@@ -48,6 +63,19 @@ Each run uses its own version of [spi_apb_slave_tb.v](tb/spi_apb_slave_tb.v). Th
 
 **Improved.** In the new run the write starts one clock later. All three signals are high at **155 ps**, so the master completes the `0xCF` write and lowers `PENABLE` at 160 ps. Both runs show `send_data` rising at 155 ps. That pulse alone cannot prove the APB write was valid.
 
+<details>
+<summary>Full signal view · APB bus, state, registers and SPI signals</summary>
+
+**Old · 145 ps**
+
+![Old ModelSim full signal view for the write completion edge at 145 ps.](waveform-discussion/images/comparison/bus-write-old-full.png)
+
+**New · 155 ps**
+
+![New ModelSim full signal view for the write completion edge at 155 ps.](waveform-discussion/images/comparison/bus-write-new-full.png)
+
+</details>
+
 ### 03 Saving the read byte
 
 **Old · 175 ps**
@@ -61,6 +89,19 @@ Each run uses its own version of [spi_apb_slave_tb.v](tb/spi_apb_slave_tb.v). Th
 **Look at `PENABLE`, `PRDATA` and the new `read_data` row.** In the old run, `PRDATA` shows `FF` from 165 to 175 ps. `PENABLE` falls at 170 ps, so the master misses the completion edge.
 
 **Improved.** At **195 ps** the new master samples `0xFF` while `rd_enb` is high. `PRDATA` then goes to zero, but `read_data` keeps `0xFF`. Both `PSEL` and `PENABLE` fall at 200 ps.
+
+<details>
+<summary>Full signal view · APB bus, state, registers and SPI signals</summary>
+
+**Old · 175 ps**
+
+![Old ModelSim full signal view for saving the read byte at 175 ps.](waveform-discussion/images/comparison/bus-read-old-full.png)
+
+**New · 195 ps**
+
+![New ModelSim full signal view for saving the read byte at 195 ps.](waveform-discussion/images/comparison/bus-read-new-full.png)
+
+</details>
 
 [Back to index](#index)
 
@@ -82,6 +123,19 @@ For comparisons 04–18, a temporary testbench drives [spi_apb_interface.v](rtl/
 
 **Fixed.** The new `apb_done` falls with the request at 130 ps. At the marked edge `wr_enb` is low, so the incomplete access has no effect.
 
+<details>
+<summary>Full signal view · APB bus, state, registers and SPI signals</summary>
+
+**Old · 135 ps**
+
+![Old ModelSim full signal view for an access that ends too soon at 135 ps.](waveform-discussion/images/comparison/early-release-old-full.png)
+
+**New · 135 ps**
+
+![New ModelSim full signal view for an access that ends too soon at 135 ps.](waveform-discussion/images/comparison/early-release-new-full.png)
+
+</details>
+
 ### 05 Writing SPI_BR while busy
 
 **Old · 135 ps**
@@ -92,9 +146,22 @@ For comparisons 04–18, a temporary testbench drives [spi_apb_interface.v](rtl/
 
 ![New ModelSim waveform. PSLVERR blocks wr_enb and SPI_BR stays at 77.](waveform-discussion/images/comparison/busy-write-new.png)
 
-**Look at 135 ps.** `tip_i = 1` means SPI is busy. Both slaves raise `PSLVERR_o` for the write of `0x27` to address 2. Check the last two rows immediately before and after the marker.
+**Look at 135 ps.** `tip_i = 1` means SPI is busy. Both slaves raise `PSLVERR_o` for the write of `0x27` to address 2. Check `wr_enb` just before the cursor and `SPI_BR` just after it.
 
 **Fixed.** The old `wr_enb` lets `SPI_BR` change from `0x77` to `0x27` despite the error. The new enable stays low and preserves `0x77`.
+
+<details>
+<summary>Full signal view · APB bus, state, registers and SPI signals</summary>
+
+**Old · 135 ps**
+
+![Old ModelSim full signal view for writing SPI_BR while busy at 135 ps.](waveform-discussion/images/comparison/busy-write-old-full.png)
+
+**New · 135 ps**
+
+![New ModelSim full signal view for writing SPI_BR while busy at 135 ps.](waveform-discussion/images/comparison/busy-write-new-full.png)
+
+</details>
 
 ### 06 Reading SPI_BR and retrying
 
@@ -110,6 +177,19 @@ For comparisons 04–18, a temporary testbench drives [spi_apb_interface.v](rtl/
 
 **Fixed.** After `tip_i` falls at 190 ps, both versions allow the retry. The successful read returns `0x27` in the old run and `0x77` in the new one. That difference comes from the [preceding write](#05-writing-spi_br-while-busy).
 
+<details>
+<summary>Full signal view · APB bus, state, registers and SPI signals</summary>
+
+**Old · 175 ps**
+
+![Old ModelSim full signal view for reading SPI_BR and retrying at 175 ps.](waveform-discussion/images/comparison/busy-read-old-full.png)
+
+**New · 175 ps**
+
+![New ModelSim full signal view for reading SPI_BR and retrying at 175 ps.](waveform-discussion/images/comparison/busy-read-new-full.png)
+
+</details>
+
 ### 07 Writing SPI_SR and reserved addresses
 
 **Old · 135 ps**
@@ -123,6 +203,19 @@ For comparisons 04–18, a temporary testbench drives [spi_apb_interface.v](rtl/
 **Start at 135 ps.** Address 3 selects `SPI_SR`. The old register logic copies `0xCF` into `SPI_DR` and raises `send_data_o` at 145 ps. Addresses 4, 6 and 7 produce three more pulses.
 
 **Fixed.** There are still four `wr_enb` pulses, but `dr_selected` stays low throughout. Only address 5 can queue a transmit byte. Unwanted requests fall from **four to zero**.
+
+<details>
+<summary>Full signal view · APB bus, state, registers and SPI signals</summary>
+
+**Old · 135 ps**
+
+![Old ModelSim full signal view for writing SPI_SR and reserved addresses at 135 ps.](waveform-discussion/images/comparison/address-old-full.png)
+
+**New · 135 ps**
+
+![New ModelSim full signal view for writing SPI_SR and reserved addresses at 135 ps.](waveform-discussion/images/comparison/address-new-full.png)
+
+</details>
 
 [Back to index](#index)
 
@@ -144,6 +237,19 @@ Follow `data_mosi_o` for the outgoing byte and `SPI_DR` for the received byte in
 
 **Fixed.** The new `data_mosi_o` starts at zero and captures `0xCF` at 135 ps. It still holds `0xCF` when the request is sampled at **145 ps**. The master can reuse the bus.
 
+<details>
+<summary>Full signal view · APB bus, state, registers and SPI signals</summary>
+
+**Old · 140 ps**
+
+![Old ModelSim full signal view for changing PWDATA after the write at 140 ps.](waveform-discussion/images/comparison/bus-data-old-full.png)
+
+**New · 140 ps**
+
+![New ModelSim full signal view for changing PWDATA after the write at 140 ps.](waveform-discussion/images/comparison/bus-data-new-full.png)
+
+</details>
+
 ### 09 Transmitting 0x00
 
 **Old · 145 ps**
@@ -157,6 +263,19 @@ Follow `data_mosi_o` for the outgoing byte and `SPI_DR` for the received byte in
 **Look just left of 145 ps.** `PWDATA_i`, `SPI_DR` and `data_miso_i` all read `00`. The old test `SPI_DR != data_miso_i` fails, leaving `send_data_o` low and `sptef` high. There is no visible change in the byte itself.
 
 **Fixed.** Follow the new `tx_pending` row. It rises on the write at 135 ps, holds the request for one clock and clears at 145 ps. `sptef` goes low for that clock. **Zero is a valid byte.**
+
+<details>
+<summary>Full signal view · APB bus, state, registers and SPI signals</summary>
+
+**Old · 145 ps**
+
+![Old ModelSim full signal view for transmitting 0x00 at 145 ps.](waveform-discussion/images/comparison/zero-old-full.png)
+
+**New · 145 ps**
+
+![New ModelSim full signal view for transmitting 0x00 at 145 ps.](waveform-discussion/images/comparison/zero-new-full.png)
+
+</details>
 
 ### 10 One write followed by an echo
 
@@ -172,6 +291,19 @@ Follow `data_mosi_o` for the outgoing byte and `SPI_DR` for the received byte in
 
 **Fixed.** Reception leaves `tx_pending` clear. There is one request, and the master reads `0xFF` at 205 ps. The old failure could occur with **any nonzero echo** while the same write byte stayed on the bus.
 
+<details>
+<summary>Full signal view · APB bus, state, registers and SPI signals</summary>
+
+**Old · 175 ps**
+
+![Old ModelSim full signal view for one write followed by an echo at 175 ps.](waveform-discussion/images/comparison/echo-old-full.png)
+
+**New · 175 ps**
+
+![New ModelSim full signal view for one write followed by an echo at 175 ps.](waveform-discussion/images/comparison/echo-new-full.png)
+
+</details>
+
 ### 11 Two writes of the same byte
 
 **Old · 195 ps**
@@ -186,6 +318,19 @@ Follow `data_mosi_o` for the outgoing byte and `SPI_DR` for the received byte in
 
 **Correct in both.** Two writes should produce two requests. The old requests begin at 145 and 205 ps. The new ones begin one clock earlier, at 135 and 195 ps. Each accepted write sets `tx_pending`, even when the byte repeats.
 
+<details>
+<summary>Full signal view · APB bus, state, registers and SPI signals</summary>
+
+**Old · 195 ps**
+
+![Old ModelSim full signal view for two writes of the same byte at 195 ps.](waveform-discussion/images/comparison/repeat-old-full.png)
+
+**New · 195 ps**
+
+![New ModelSim full signal view for two writes of the same byte at 195 ps.](waveform-discussion/images/comparison/repeat-new-full.png)
+
+</details>
+
 ### 12 Sending and receiving on one edge
 
 **Old · 145 ps**
@@ -199,6 +344,19 @@ Follow `data_mosi_o` for the outgoing byte and `SPI_DR` for the received byte in
 **Look at 145 ps.** `receive_data_i` is high for one clock with `data_miso_i = 0x96`. The old transmit branch moves `0xA5` out of `SPI_DR` and clears it. The receive branch misses its only chance to store `0x96`.
 
 **Fixed.** The new request hands off `0xA5` from `data_mosi_o` while `SPI_DR` captures `0x96`. Check `PRDATA_i` just before **185 ps**. The read returns `0x96` instead of `0x00`.
+
+<details>
+<summary>Full signal view · APB bus, state, registers and SPI signals</summary>
+
+**Old · 145 ps**
+
+![Old ModelSim full signal view for sending and receiving on one edge at 145 ps.](waveform-discussion/images/comparison/simultaneous-old-full.png)
+
+**New · 145 ps**
+
+![New ModelSim full signal view for sending and receiving on one edge at 145 ps.](waveform-discussion/images/comparison/simultaneous-new-full.png)
+
+</details>
 
 [Back to index](#index)
 
@@ -220,6 +378,19 @@ A saved byte waits for three conditions. The master must be enabled, SPI must be
 
 **Fixed.** In the new run `PSLVERR_o` is high and `wr_enb` is low on the second write. `data_mosi_o` keeps `0x75`. When the mode changes to `01` (Wait) at 225 ps with `spiswai_o = 0`, the pending byte gets one request.
 
+<details>
+<summary>Full signal view · APB bus, state, registers and SPI signals</summary>
+
+**Old · 175 ps**
+
+![Old ModelSim full signal view for protecting a byte in Stop mode at 175 ps.](waveform-discussion/images/comparison/pending-old-full.png)
+
+**New · 175 ps**
+
+![New ModelSim full signal view for protecting a byte in Stop mode at 175 ps.](waveform-discussion/images/comparison/pending-new-full.png)
+
+</details>
+
 ### 14 Wait mode and SPISWAI
 
 **Old · 175 ps**
@@ -233,6 +404,19 @@ A saved byte waits for three conditions. The master must be enabled, SPI must be
 **Look at `spiswai_o` at 175 ps.** This test holds `spi_mode_o` at `01` to isolate Wait mode. The old interface raises `send_data_o` at 145 ps while `spiswai_o = 1`, when the serial clock would be stopped.
 
 **Fixed.** The new interface keeps `0xC3` pending. At 175 ps `spiswai_o` falls, `tx_mode_ok` rises and the request becomes available for the 185 ps edge. Run allows either `SPISWAI` value. Wait requires zero.
+
+<details>
+<summary>Full signal view · APB bus, state, registers and SPI signals</summary>
+
+**Old · 175 ps**
+
+![Old ModelSim full signal view for wait mode and SPISWAI at 175 ps.](waveform-discussion/images/comparison/wait-old-full.png)
+
+**New · 175 ps**
+
+![New ModelSim full signal view for wait mode and SPISWAI at 175 ps.](waveform-discussion/images/comparison/wait-new-full.png)
+
+</details>
 
 ### 15 Enabling the SPI master
 
@@ -248,6 +432,19 @@ A saved byte waits for three conditions. The master must be enabled, SPI must be
 
 **Fixed.** The control write of `0x50` raises `mstr_o`. Only then does the new `send_data_o` rise. `data_mosi_o` still holds `0xB6`, ready for the 185 ps edge.
 
+<details>
+<summary>Full signal view · APB bus, state, registers and SPI signals</summary>
+
+**Old · 175 ps**
+
+![Old ModelSim full signal view for enabling the SPI master at 175 ps.](waveform-discussion/images/comparison/master-old-full.png)
+
+**New · 175 ps**
+
+![New ModelSim full signal view for enabling the SPI master at 175 ps.](waveform-discussion/images/comparison/master-new-full.png)
+
+</details>
+
 ### 16 Busy asserted after the write
 
 **Old · 145 ps**
@@ -261,6 +458,19 @@ A saved byte waits for three conditions. The master must be enabled, SPI must be
 **Look at 145 ps.** The test raises `tip_i` at 140 ps, after the `0x60` write. The old request rises at 145 ps and is high at the 155 ps edge while SPI is busy. The new request falls at 140 ps and `tx_pending` stays high.
 
 **Fixed.** Count **rising `PCLK` edges that sample a high request**. The short high interval from just after 135 to 140 ps contains none. Once `tip_i` falls at 170 ps, exactly one edge takes the byte, at **175 ps**.
+
+<details>
+<summary>Full signal view · APB bus, state, registers and SPI signals</summary>
+
+**Old · 145 ps**
+
+![Old ModelSim full signal view for busy asserted after the write at 145 ps.](waveform-discussion/images/comparison/late-busy-old-full.png)
+
+**New · 145 ps**
+
+![New ModelSim full signal view for busy asserted after the write at 145 ps.](waveform-discussion/images/comparison/late-busy-new-full.png)
+
+</details>
 
 [Back to index](#index)
 
@@ -282,6 +492,19 @@ In `SPI_SR`, bit 5 (`sptef`) reports an empty transmit buffer. Bit 7 (`spif`) is
 
 **Fixed for `SPTEF`.** The new transmit slot is free from 145 ps onward, including the busy interval from 150 to 170 ps. At 175 ps `spif` and `sptef` are both high, giving `0xA0`. An empty transmit slot and a completed serial frame are separate events.
 
+<details>
+<summary>Full signal view · APB bus, state, registers and SPI signals</summary>
+
+**Old · 175 ps**
+
+![Old ModelSim full signal view for why SPTEF can stay high during a frame at 175 ps.](waveform-discussion/images/comparison/tx-empty-old-full.png)
+
+**New · 175 ps**
+
+![New ModelSim full signal view for why SPTEF can stay high during a frame at 175 ps.](waveform-discussion/images/comparison/tx-empty-new-full.png)
+
+</details>
+
 ### 18 Why SPIF misses a received zero
 
 **Old · 235 ps**
@@ -295,6 +518,19 @@ In `SPI_SR`, bit 5 (`sptef`) reports an empty transmit buffer. Bit 7 (`spif`) is
 **Look at 215 ps, then 235 ps.** The master reads `0xFF` at 215 ps, but `spif` stays high. At the marker, `receive_data_i` announces another byte. This time the byte is `0x00` and `spif` falls.
 
 **Still open in both.** The flag follows `SPI_DR != 0`. A valid zero looks the same as an empty register. A receive event should set the flag, and the design still needs a defined way to clear it after a read.
+
+<details>
+<summary>Full signal view · APB bus, state, registers and SPI signals</summary>
+
+**Old · 235 ps**
+
+![Old ModelSim full signal view for why SPIF misses a received zero at 235 ps.](waveform-discussion/images/comparison/rx-status-old-full.png)
+
+**New · 235 ps**
+
+![New ModelSim full signal view for why SPIF misses a received zero at 235 ps.](waveform-discussion/images/comparison/rx-status-new-full.png)
+
+</details>
 
 [Back to index](#index)
 
@@ -318,6 +554,19 @@ The bench counts `samples` and `sends` on rising `PCLK` edges with `ss_o = 0` an
 
 **Unchanged as intended.** The new `half_period_s` row names the value already used by the counter. The two SCLK edges are still 40 ps apart, exactly four `PCLK` periods. This checks clock spacing. The next pairs check when data moves.
 
+<details>
+<summary>Full signal view · slave select, clock divider, shifter and data</summary>
+
+**Old · 85 ps**
+
+![Old ModelSim full signal view for four clocks per SCLK half-period at 85 ps.](waveform-discussion/images/comparison/divider-old-full.png)
+
+**New · 85 ps**
+
+![New ModelSim full signal view for four clocks per SCLK half-period at 85 ps.](waveform-discussion/images/comparison/divider-new-full.png)
+
+</details>
+
 ### 20 SPI_BR 0x00 and the missing send pulse
 
 **Old · 215 ps**
@@ -331,6 +580,19 @@ The bench counts `samples` and `sends` on rising `PCLK` edges with `ss_o = 0` an
 **Look across `mosi_send_sclk_o`, then at 215 ps.** It stays low for the entire frame. `samples` reaches 9 by 205 ps. Count 16 SCLK transitions while `ss_o` is low. At the marker, SCLK rises again as `ss_o` goes high. Readback is `0x00`.
 
 **Still open in both.** With a half-period of 1, the send threshold `1 - 2` underflows. The receive threshold `1 - 1` matches the idle count of zero, leaving the receive strobe high for both 55 and 65 ps. The shifter takes nine samples without a single transmit shift.
+
+<details>
+<summary>Full signal view · slave select, clock divider, shifter and data</summary>
+
+**Old · 215 ps**
+
+![Old ModelSim full signal view for SPI_BR 0x00 and the missing send pulse at 215 ps.](waveform-discussion/images/comparison/fastest-old-full.png)
+
+**New · 215 ps**
+
+![New ModelSim full signal view for SPI_BR 0x00 and the missing send pulse at 215 ps.](waveform-discussion/images/comparison/fastest-new-full.png)
+
+</details>
 
 ### 21 SPI_BR 0x01 and the first two shifts
 
@@ -346,6 +608,19 @@ The bench counts `samples` and `sends` on rising `PCLK` edges with `ss_o = 0` an
 
 **Still open in both.** The half-period is 2, so the send threshold `2 - 2` matches the idle counter value. The shifter has advanced twice by the first sampling edge. Follow the same transfer to its [last shift](#22-spi_br-0x01-and-the-ninth-shift).
 
+<details>
+<summary>Full signal view · slave select, clock divider, shifter and data</summary>
+
+**Old · 65 ps**
+
+![Old ModelSim full signal view for SPI_BR 0x01 and the first two shifts at 65 ps.](waveform-discussion/images/comparison/extra-shift-old-full.png)
+
+**New · 65 ps**
+
+![New ModelSim full signal view for SPI_BR 0x01 and the first two shifts at 65 ps.](waveform-discussion/images/comparison/extra-shift-new-full.png)
+
+</details>
+
 ### 22 SPI_BR 0x01 and the ninth shift
 
 **Old · 375 ps**
@@ -359,6 +634,19 @@ The bench counts `samples` and `sends` on rising `PCLK` edges with `ss_o = 0` an
 **Look at `sends` before the 375 ps marker.** The eighth shift at 305 ps wraps `count1_s` from 0 to 7. At 345 ps it advances again to 6. The test counter reads **9** and `temp_reg_s` becomes `0x2D` at 355 ps.
 
 **Still open in both.** At 375 ps `receive_data_o` goes high and `data_miso_o` presents `0x2D`. The intended byte was `0x96`. The extra shift has rotated `1001 0110` into `0010 1101`.
+
+<details>
+<summary>Full signal view · slave select, clock divider, shifter and data</summary>
+
+**Old · 375 ps**
+
+![Old ModelSim full signal view for SPI_BR 0x01 and the ninth shift at 375 ps.](waveform-discussion/images/comparison/rotated-old-full.png)
+
+**New · 375 ps**
+
+![New ModelSim full signal view for SPI_BR 0x01 and the ninth shift at 375 ps.](waveform-discussion/images/comparison/rotated-new-full.png)
+
+</details>
 
 [Back to index](#index)
 
@@ -380,6 +668,19 @@ Keep the divider at `SPI_BR = 0x02`. Compare the first bit and the last bit in M
 
 **Still open in both.** Mode 0 needs that first bit stable before the rising edge. The internal receive path waits until 95 ps, when `temp_reg_s` becomes `0x80`. That delay explains how the [loopback check](#24-why-loopback-returns-0x96) can pass.
 
+<details>
+<summary>Full signal view · slave select, clock divider, shifter and data</summary>
+
+**Old · 85 ps**
+
+![Old ModelSim full signal view for SPI_BR 0x02 and the first MOSI bit at 85 ps.](waveform-discussion/images/comparison/first-bit-old-full.png)
+
+**New · 85 ps**
+
+![New ModelSim full signal view for SPI_BR 0x02 and the first MOSI bit at 85 ps.](waveform-discussion/images/comparison/first-bit-new-full.png)
+
+</details>
+
 ### 24 Why loopback returns 0x96
 
 **Old · 645 ps**
@@ -393,6 +694,19 @@ Keep the divider at `SPI_BR = 0x02`. Compare the first bit and the last bit in M
 **Look at the eighth SCLK rise at 645 ps.** `mosi_o` falls on that edge. The testbench records the MOSI values immediately **before** each rise in `pre_bit` and counts changes **on** those rises in `late`. One picosecond after the marker they show `0x4B` and **6**.
 
 **Readback passes. Timing is still open.** At 695 ps the internal loopback returns `0x96` because it samples one `PCLK` later. MOSI changed on six of eight sampling edges. `0x4B` describes the levels just before those edges. An external device’s actual readback is unknown.
+
+<details>
+<summary>Full signal view · slave select, clock divider, shifter and data</summary>
+
+**Old · 645 ps**
+
+![Old ModelSim full signal view for why loopback returns 0x96 at 645 ps.](waveform-discussion/images/comparison/loopback-old-full.png)
+
+**New · 645 ps**
+
+![New ModelSim full signal view for why loopback returns 0x96 at 645 ps.](waveform-discussion/images/comparison/loopback-new-full.png)
+
+</details>
 
 ### 25 Mode 1 and the falling edge
 
@@ -408,10 +722,23 @@ Keep the divider at `SPI_BR = 0x02`. Compare the first bit and the last bit in M
 
 **Still open in both.** The first bit of `0x96` should already be high before that falling edge. The internal shifter waits until 135 ps to store it in `temp_reg_s`. The same one-clock delay seen in [Mode 0](#23-spi_br-0x02-and-the-first-mosi-bit) affects the other strobe path.
 
+<details>
+<summary>Full signal view · slave select, clock divider, shifter and data</summary>
+
+**Old · 125 ps**
+
+![Old ModelSim full signal view for Mode 1 and the falling edge at 125 ps.](waveform-discussion/images/comparison/falling-edge-old-full.png)
+
+**New · 125 ps**
+
+![New ModelSim full signal view for Mode 1 and the falling edge at 125 ps.](waveform-discussion/images/comparison/falling-edge-new-full.png)
+
+</details>
+
 [Back to index](#index)
 
 ## Simulation and references
 
-ModelSim Intel FPGA Starter Edition 2020.1 ran both revisions at 1 ps resolution. Each image comes from the ModelSim Wave window’s `write wave` export, rendered to PNG. Matching traces show behavior that stayed the same. The code notes include the [remaining timing and flag checks](changes%20that%20I%20am%20making.md#todo).
+ModelSim Intel FPGA Starter Edition 2020.1 ran both revisions at 1 ps resolution. The screenshots show ModelSim’s Wave pane with the saved simulation results loaded. The focused and full views use the same time window and cursor for each run. The code notes include the [remaining timing and flag checks](changes%20that%20I%20am%20making.md#todo).
 
 [APB transfer rules and Maven Silicon session references](waveform-discussion/README.md#evidence-and-references) · [Back to index](#index) · [Project README](README.md)
