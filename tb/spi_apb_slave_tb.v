@@ -7,12 +7,16 @@ reg PCLK=1'b0;
 reg PRESET_n;
 reg [`APB_ADDR_WIDTH-1:0] PADDR;
 reg PWRITE;
+// Earlier, both controls started at X until the first setup.
+// reg PSEL;
 reg PSEL = 1'b0;
+// reg PENABLE;
 reg PENABLE = 1'b0;
 reg [`APB_DATA_WIDTH-1:0] PWDATA;
 reg receive_data;
 wire send_data;
 wire [`APB_DATA_WIDTH-1:0] PRDATA;
+// New storage for the byte sampled on the APB completion edge.
 reg [`APB_DATA_WIDTH-1:0] read_data;
 wire PREADY;
 wire PSLVERR;
@@ -70,6 +74,10 @@ endtask
 
 // The testbench acts as the APB master.
 
+// Earlier, every access lasted one clock even when PREADY was low.
+// Only the PENABLE transitions are shown here.
+// @(negedge PCLK) PENABLE = 1'b1;
+// @(negedge PCLK) PENABLE = 1'b0;
 task apb_access;
     begin
         // Keep PSEL, address, direction and data as driven in SETUP.
@@ -84,6 +92,9 @@ task apb_access;
     end
 endtask
 
+// Earlier, the final falling edge of each task left the slave selected.
+// PSEL = 1'b1;
+// PENABLE = 1'b0;
 task apb_idle;
     begin
         @(negedge PCLK);
@@ -103,6 +114,8 @@ task initialize;
         PWDATA = 8'b1111_0100;
         ss=1'b1;
         tip = 1'b0;
+        // Earlier, CR1 used a single PENABLE pulse. Now wait for PREADY
+        // before starting the next setup with PSEL still high.
         apb_access;
 
         // Keep PSEL high between consecutive configuration writes.
@@ -112,6 +125,7 @@ task initialize;
         PSEL = 1'b1;
         PENABLE =1'b0;
         PWDATA = 8'b1100_0010;
+        // Earlier, CR2 repeated the same fixed one-clock access.
         apb_access;
 
         @(negedge PCLK)
@@ -120,6 +134,9 @@ task initialize;
         PSEL = 1'b1;
         PENABLE =1'b0;
         PWDATA = 8'b0010_0111;
+        // Earlier, the last configuration write also left PSEL high.
+        // PSEL = 1'b1;
+        // PENABLE = 1'b0;
         apb_access;
         apb_idle;
     end
@@ -135,6 +152,9 @@ task write;
         PWDATA = 8'b1100_1111;
         tip=1'b0;
 
+        // Earlier, these two falling edges could end the write too soon.
+        // @(negedge PCLK) PENABLE = 1'b1;
+        // @(negedge PCLK) PENABLE = 1'b0;
         apb_access;
         apb_idle;
     end
@@ -148,6 +168,9 @@ task read;
         PSEL = 1'b1;
         PENABLE =1'b0;
 
+        // Earlier, the read ended on the next falling edge without saving PRDATA.
+        // @(negedge PCLK) PENABLE = 1'b1;
+        // @(negedge PCLK) PENABLE = 1'b0;
         apb_access;
         // Sample PRDATA on the completion edge, before returning to IDLE.
         read_data = PRDATA;

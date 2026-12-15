@@ -47,7 +47,7 @@ The first three APB questions use the current RTL. The other APB questions refer
 
 The examples use ModelSim 2020.1. The collection includes eight original screenshots from 13 December 2026, four additional ModelSim captures and nine timing plots drawn from exported simulation data. The dark green plots show selected signals at a larger scale. The echo, mixed MISO, receive-priority and Wait comparisons use temporary simulator input overrides. The 15 December APB plot and flip-flop diagram show the current transmit logic.
 
-The [APB bench](../tb/spi_apb_slave_tb.v#L158-L172) supplies its own incoming byte. The [shifter bench](../tb/spi_shifter_tb.v#L55-L127) produces its own clock and strobes. These observations describe block behavior. Top-level integration is pending.
+The [APB bench](../tb/spi_apb_slave_tb.v#L181-L195) supplies its own incoming byte. The [shifter bench](../tb/spi_shifter_tb.v#L55-L127) produces its own clock and strobes. These observations describe block behavior. Top-level integration is pending.
 
 - [Arm AMBA APB Protocol Specification, IHI 0024D](https://documentation-service.arm.com/static/60d5b505677cf7536a55c245#page=20), chapter 3, write and read transfers.
 - *ModelSim User’s Manual*, v2020.1, “Waveform Analysis”, pp. 315–316, adding cursors and measuring time.

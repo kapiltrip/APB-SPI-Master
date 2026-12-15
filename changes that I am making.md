@@ -18,20 +18,20 @@
 
 #### How the shifter gets exactly one request
 
-1. **Accept the write.** At a rising `PCLK` edge, [spi_apb_interface.v](rtl/spi_apb_interface.v#L104-L111) requires `PSEL_i`, `PENABLE_i`, `PREADY_o` and `PWRITE_i` high with `PSLVERR_o` low. Address `3'b101` selects the transmit byte.
+1. **Accept the write.** At a rising `PCLK` edge, [spi_apb_interface.v](rtl/spi_apb_interface.v#L110-L130) requires `PSEL_i`, `PENABLE_i`, `PREADY_o` and `PWRITE_i` high with `PSLVERR_o` low. Address `3'b101` selects the transmit byte.
 2. **Hold the byte.** The [pending flip-flop](waveform-discussion/apb-interface.md#why-does-an-echo-produce-only-one-start) stays set until the master can start. A second write to address 5 while the byte is waiting returns `PSLVERR_o` and preserves the first byte.
-3. **Start once.** A start requires master mode (`mstr_o = 1`) and an idle transmitter (`tip_i = 0`). Run allows either value of `SPISWAI`. [Wait requires `SPISWAI = 0`](waveform-discussion/apb-interface.md#when-can-a-pending-byte-leave-in-wait-mode). On the edge when the shifter and slave-select controller sample `send_data_o = 1`, [the interface clears `tx_pending`](rtl/spi_apb_interface.v#L139-L149). The transmit slot is now empty (`SPTEF = 1`) even while the serial frame is in progress.
+3. **Start once.** A start requires master mode (`mstr_o = 1`) and an idle transmitter (`tip_i = 0`). Run allows either value of `SPISWAI`. [Wait requires `SPISWAI = 0`](waveform-discussion/apb-interface.md#when-can-a-pending-byte-leave-in-wait-mode). On the edge when the shifter and slave-select controller sample `send_data_o = 1`, [the interface clears `tx_pending`](rtl/spi_apb_interface.v#L181-L200). The transmit slot is now empty (`SPTEF = 1`) even while the serial frame is in progress.
 
 ### Simulation results
 
 - ModelSim verified exactly one start and matching readback for each of the 256 possible echoes. Stop, Wait with `SPISWAI = 1`, a busy transmitter and disabled master mode each blocked a start.
 - Connected all four blocks in a temporary testbench with MOSI wired to MISO. With `SPI_CR_1=0x50`, `SPI_CR_2=0x02` and `SPI_BR=0x02`, ModelSim and Icarus Verilog each measured 256 starts, 256 slave-select intervals, 4,096 SCLK edges and 256 receive pulses. All 256 mode 0 bytes matched on MOSI and APB readback.
 
-**Still open.** Receiving `0x00` gives the correct readback, but [`SPIF` stays low](rtl/spi_apb_interface.v#L237-L249) because the flag still tests the byte value.
+**Still open.** Receiving `0x00` gives the correct readback, but [`SPIF` stays low](rtl/spi_apb_interface.v#L288-L302) because the flag still tests the byte value.
 
 ### APB testbench timing
 
-- [spi_apb_slave_tb.v](tb/spi_apb_slave_tb.v#L73-L156) — Added `apb_access` and `apb_idle`. ModelSim confirmed [four writes at 55, 85, 115 and 155 ps](waveform-discussion/apb-interface.md#when-does-the-master-complete-a-transfer). The master captured `0xFF` in `read_data` at 195 ps and released the bus at 200 ps.
+- [spi_apb_slave_tb.v](tb/spi_apb_slave_tb.v#L77-L179) — Added `apb_access` and `apb_idle`. ModelSim confirmed [four writes at 55, 85, 115 and 155 ps](waveform-discussion/apb-interface.md#when-does-the-master-complete-a-transfer). The master captured `0xFF` in `read_data` at 195 ps and released the bus at 200 ps.
 - A second run held the slave in `SETUP` for three extra cycles on the first write and two on the read. All five accesses still completed. The read returned `0xFF` at 245 ps. The delays were temporary ModelSim overrides.
 
 ## 14 December 2026

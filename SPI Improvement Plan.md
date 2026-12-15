@@ -20,7 +20,7 @@ ModelSim captured the APB and shifter timing. Icarus Verilog reproduced the regi
 
 ## V1. Integration
 
-- [x] [spi_apb_slave_tb.v](tb/spi_apb_slave_tb.v#L73-L156) — `initialize`, `write` and `read` hold the request through all wait cycles. [ModelSim confirmed four writes and one read](waveform-discussion/apb-interface.md#when-does-the-master-complete-a-transfer) on rising `PCLK` edges with `PSEL && PENABLE && PREADY`.
+- [x] [spi_apb_slave_tb.v](tb/spi_apb_slave_tb.v#L77-L179) — `initialize`, `write` and `read` hold the request through all wait cycles. [ModelSim confirmed four writes and one read](waveform-discussion/apb-interface.md#when-does-the-master-complete-a-transfer) on rising `PCLK` edges with `PSEL && PENABLE && PREADY`.
 - [ ] `spi_top.v` — In `SPI_Top`, route `send_data_o` to the shifter and select controller. Feed `BaudRateDivisor_o` to the frame counter and `receive_data_o` to the shifter and APB.
 - [ ] `spi_top_tb.sv` — Set `SPI_CR_1=0x50`, `SPI_BR=0x02`. Write `0x96` to address 5. Verify eight mode 0 clocks, MSB first, and read back the slave’s `0x69` reply.
 
@@ -28,9 +28,9 @@ ModelSim captured the APB and shifter timing. Icarus Verilog reproduced the regi
 
 ### APB registers
 
-- [x] [spi_apb_interface.v](rtl/spi_apb_interface.v#L104-L149) — Gate `wr_enb` and `rd_enb` on successful completion. Ignore writes to `SPI_SR` (3) and reserved addresses 4, 6 and 7.
-- [x] [spi_apb_interface.v](rtl/spi_apb_interface.v#L113-L149) — Set `tx_pending` on an accepted write to address 5. Hold the byte until the shifter can load it. Check `SPISWAI` in Wait and derive `SPTEF` from slot availability.
-- [ ] [spi_apb_interface.v](rtl/spi_apb_interface.v#L237-L251) — Set `SPIF` on receive, including `0x00`. Define when a read clears it.
+- [x] [spi_apb_interface.v](rtl/spi_apb_interface.v#L110-L200) — Gate `wr_enb` and `rd_enb` on successful completion. Ignore writes to `SPI_SR` (3) and reserved addresses 4, 6 and 7.
+- [x] [spi_apb_interface.v](rtl/spi_apb_interface.v#L132-L200) — Set `tx_pending` on an accepted write to address 5. Hold the byte until the shifter can load it. Check `SPISWAI` in Wait and derive `SPTEF` from slot availability.
+- [ ] [spi_apb_interface.v](rtl/spi_apb_interface.v#L288-L304) — Set `SPIF` on receive, including `0x00`. Define when a read clears it.
 - [ ] [spi_apb_interface.v][rx-collision] — If `receive_data_i` arrives during a read, keep `SPIF` set for the new byte. Flag any overrun.
 - [ ] [spi_apb_slave_tb.v][apb-checks] — Check `SPI_SR` reset (`0x20`), `SPI_CR_2` and `SPI_BR` masks (`0x1B`, `0x77`) and unchanged configuration on `PSLVERR`.
 

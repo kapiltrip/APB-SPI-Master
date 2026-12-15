@@ -14,6 +14,8 @@ module spi_apb_interface(input PCLK,
     output                              PSLVERR_o,
     input                               ss_i,
     input [`SPI_APB_DATA_WIDTH-1:0]     data_miso_i,
+    // Earlier, the clocked block drove this output.
+    // output reg                          send_data_o,
     output                              send_data_o,
     input                               receive_data_i,
     input                               tip_i,
@@ -50,11 +52,15 @@ wire     spe;
 wire     modf;
 wire     ssoe;
 wire     modfen;
+// Earlier, the status block assigned sptef.
+// reg      sptef;
 wire     sptef;
 reg      spif;
+// New helper for the APB completion edge.
 wire     apb_done;
 wire     wr_enb;
 wire     rd_enb;
+// New signals for the address match, stored request and mode check.
 wire     dr_selected;
 reg      tx_pending;
 wire     tx_mode_ok;
@@ -102,19 +108,49 @@ always @(*) begin
 end
 
 // Accept bus reads and writes only on a completed, error-free APB access.
+// Earlier, the same ready condition used a ternary.
+// assign PREADY_o = (STATE==ENABLE)?1'b1:1'b0;
 assign PREADY_o = (STATE == ENABLE);
+
+// The new completion check also requires PSEL_i and PENABLE_i to stay high.
 assign apb_done = PSEL_i && PENABLE_i && PREADY_o;
+
+// The new address signal reuses the match that was inside the register cases.
 assign dr_selected = (PADDR_i == 3'b101);
 // A second write must not overwrite a byte waiting for the shifter.
+// Earlier, only a busy transfer raised an error.
+// assign PSLVERR_o = (STATE==ENABLE)? tip_i:1'b0;
 assign PSLVERR_o = apb_done && (tip_i || (PWRITE_i && dr_selected && tx_pending));
+// Earlier, even a write that returned PSLVERR_o could change a register.
+// assign wr_enb = PWRITE_i && (STATE == ENABLE);
 assign wr_enb = apb_done && PWRITE_i && !PSLVERR_o;
+
+// Earlier, the read mux could also turn on during an error.
+// assign rd_enb = !PWRITE_i && (STATE == ENABLE);
 assign rd_enb = apb_done && !PWRITE_i && !PSLVERR_o;
 
 // The shifter and slave-select controller sample this request on the same edge.
+// Earlier, the transmit branch allowed Wait even with SPISWAI set.
+// (spi_mode_o == spi_run || spi_mode_o == spi_wait)
 assign tx_mode_ok = (spi_mode_o == spi_run) ||
                     (spi_mode_o == spi_wait && !spiswai_o);
+
+// Earlier, comparing the bytes could skip 0x00 or start again on an echo.
+// else if (((SPI_DR == PWDATA_i) && (SPI_DR != data_miso_i)) &&
+//          (spi_mode_o == spi_run || spi_mode_o == spi_wait)) begin
+//     send_data_o <= 1'b1;
+//     data_mosi_o <= SPI_DR;
+//     SPI_DR      <= 8'b0;
+// end
 assign send_data_o = tx_pending && mstr_o && !tip_i && tx_mode_ok;
+
 // The transmit slot is free once the shifter takes the byte.
+// Earlier, a pending 0x00 looked like an empty transmit buffer.
+// if (SPI_DR == 8'b0000_0000) begin
+//     sptef = 1'b1;
+// end else begin
+//     sptef = 1'b0;
+// end
 assign sptef = !tx_pending;
 
 // Address 5 has independent transmit and receive paths.
@@ -124,26 +160,41 @@ always @(posedge PCLK or negedge PRESET_n) begin
         SPI_CR_2    <= 8'b0000_0000;
         SPI_BR      <= 8'b0000_0000;
         SPI_DR      <= 8'b0000_0000;
+        // Earlier, reset cleared the registered start pulse.
+        // send_data_o <= 1'b0;
         data_mosi_o <= 8'b0000_0000;
         tx_pending  <= 1'b0;
     end else begin
+        // Earlier, a write took priority over both transmit and receive.
+        // end else if (wr_enb) begin
         if (wr_enb) begin
             case (PADDR_i)
                 3'b000: SPI_CR_1 <= PWDATA_i;
                 3'b001: SPI_CR_2 <= PWDATA_i & cr2_mask;
                 3'b010: SPI_BR   <= PWDATA_i & br_mask;
+                // Earlier, status and reserved writes could load SPI_DR.
+                // default: SPI_DR <= PWDATA_i;
                 default: ;  // No configuration register selected.
             endcase
         end
 
+        // Earlier, writes and received bytes shared SPI_DR.
+        // 3'b101: SPI_DR <= PWDATA_i;
         if (wr_enb && dr_selected) begin
             data_mosi_o <= PWDATA_i;
             tx_pending  <= 1'b1;
         end else if (send_data_o) begin
+            // Earlier, handing off the byte cleared the whole register.
+            // SPI_DR <= 8'b0;
             tx_pending <= 1'b0;
         end
 
         // A received byte can arrive on the same edge as a transmit handoff.
+        // Earlier, the else-if chain could miss a one-cycle receive pulse.
+        // else if (receive_data_i && (spi_mode_o == spi_run || spi_mode_o == spi_wait)) begin
+        //     SPI_DR      <= data_miso_i;
+        //     send_data_o <= 1'b0;
+        // end
         if (receive_data_i && (spi_mode_o == spi_run || spi_mode_o == spi_wait))
             SPI_DR <= data_miso_i;
     end
@@ -240,6 +291,8 @@ always @(*) begin //change in schematic
         SPI_SR = 8'b0010_0000;
 
     end else begin
+        // Earlier, both flags tested SPI_DR. Now sptef follows !tx_pending.
+        // The unchanged spif test still misses a received 0x00.
         if(SPI_DR!=8'b0000_0000) begin
             spif =1'b1;
         end else begin

@@ -16,7 +16,7 @@ The clock divider does two jobs. It sets the spacing between SCLK edges and tell
 
 ![ModelSim baud generator at 1384 ps with Wait selected, spiswai_i just high, full divisor 8 and half period 4](images/baud-generator/baud-wait-1384ps.png)
 
-Read the rows above and below the yellow line at **1384 ps**. `ss_i` remains low, `spi_mode_i` remains `01` and `spiswai_i` changes to 1. On the **1385 ps** rising edge, the [clock generator](../rtl/spi_baud_generator.v#L26-L48) clears `count_s` and drives `sclk_o` back to `pre_sclk_s`, the idle level set by `cpol_i`. Here that level is zero. This is why the last high interval lasts only 10 ps.
+Read the rows above and below the yellow line at **1384 ps**. `ss_i` remains low, `spi_mode_i` remains `01` and `spiswai_i` changes to 1. On the **1385 ps** rising edge, the [clock generator](../rtl/spi_baud_generator.v#L27-L53) clears `count_s` and drives `sclk_o` back to `pre_sclk_s`, the idle level set by `cpol_i`. Here that level is zero. This is why the last high interval lasts only 10 ps.
 
 **Where do 8 and 4 come from?** The [bench settings](../tb/spi_baud_generator_tb.v#L61-L90) are `sppr_i = 0` and `spr_i = 2`. The full divisor $D$ and half-period count $H$ are measured in `PCLK` periods.
 
@@ -45,7 +45,7 @@ The bench changes `cpha_i` to zero at 724 ps. The following close-up shows how t
 
 ![ModelSim data plot with the MOSI send flag rising at 1365 ps and the MISO receive flag rising at 1375 ps](images/baud-generator/baud-strobes.png)
 
-The [send logic](../rtl/spi_baud_generator.v#L77-L100) tests `half_period_s - 2`. The [receive logic](../rtl/spi_baud_generator.v#L51-L74) and SCLK toggle test `half_period_s - 1'b1`. With a half-period of four, the old counts are **2** and **3**. Watch the count immediately to the left of each marker.
+The [send logic](../rtl/spi_baud_generator.v#L86-L113) tests `half_period_s - 2`. The [receive logic](../rtl/spi_baud_generator.v#L56-L83) and SCLK toggle test `half_period_s - 1'b1`. With a half-period of four, the old counts are **2** and **3**. Watch the count immediately to the left of each marker.
 
 | Rising PCLK | Old count | Generator result | What a selected, PCLK-driven shifter would see at this edge |
 | --- | --- | --- | --- |

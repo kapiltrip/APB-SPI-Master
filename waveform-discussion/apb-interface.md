@@ -36,13 +36,13 @@ The master writes `CF` at 155 ps and reads `FF` at 195 ps. Follow the request bi
 | 185 ps ↑ | The read mux presents `FF` on `PRDATA` and `PREADY` rises after the edge. |
 | **195 ps ↑** | `PWRITE = 0`. The master copies `PRDATA` into `read_data`. The bus output returns to `00` while the saved byte stays `FF`. The bench releases the bus at 200 ps. |
 
-[`apb_access`](../tb/spi_apb_slave_tb.v#L73-L85) checks `PREADY` at each rising edge. The [read task](../tb/spi_apb_slave_tb.v#L143-L156) saves the byte immediately when that wait ends. [`apb_idle`](../tb/spi_apb_slave_tb.v#L87-L93) lowers both controls on the following falling edge. For [consecutive configuration writes](../tb/spi_apb_slave_tb.v#L95-L126), `PSEL` stays high and `PENABLE` goes low for the next setup cycle.
+[`apb_access`](../tb/spi_apb_slave_tb.v#L77-L93) checks `PREADY` at each rising edge. The [read task](../tb/spi_apb_slave_tb.v#L163-L179) saves the byte immediately when that wait ends. [`apb_idle`](../tb/spi_apb_slave_tb.v#L95-L104) lowers both controls on the following falling edge. For [consecutive configuration writes](../tb/spi_apb_slave_tb.v#L106-L143), `PSEL` stays high and `PENABLE` goes low for the next setup cycle.
 
 ## Why does an echo produce only one start?
 
 ![D flip-flop for tx_pending. An accepted write sets D. The Q feedback holds the request until send_data_o is sampled high.](images/apb-interface/tx-pending.png)
 
-The [address 5 logic](../rtl/spi_apb_interface.v#L104-L149) uses one flip-flop to remember the request. The lower AND gate sets it on an accepted data write. The upper AND gate holds the request while the transmitter is unavailable. When the [shifter](../rtl/spi_shifter.v#L31-L41) and [slave-select controller](../rtl/spi_slave_select.v#L31-L38) sample `send_data_o = 1`, the feedback path clears the bit on that same rising edge. `PRESET_n = 0` clears it asynchronously.
+The [address 5 logic](../rtl/spi_apb_interface.v#L110-L200) uses one flip-flop to remember the request. The lower AND gate sets it on an accepted data write. The upper AND gate holds the request while the transmitter is unavailable. When the [shifter](../rtl/spi_shifter.v#L31-L41) and [slave-select controller](../rtl/spi_slave_select.v#L31-L38) sample `send_data_o = 1`, the feedback path clears the bit on that same rising edge. `PRESET_n = 0` clears it asynchronously.
 
 The write and read paths share address `101`. A write saves `PWDATA_i` in `data_mosi_o`. A receive pulse in Run or Wait saves `data_miso_i` in `SPI_DR`. These operations can happen together. `SPTEF` reports whether the transmit slot is free, even when the saved byte is zero.
 
@@ -73,7 +73,7 @@ ModelSim checked all 256 echoes with one start and matching readback per write. 
 
 ## When can a pending byte leave in Wait mode?
 
-A new start requires master mode (`mstr_o = 1`) and an idle transmitter (`tip_i = 0`). A receive pulse can still deliver a byte that has already completed. The [clock generator](../rtl/spi_baud_generator.v#L34-L47) and [slave-select controller](../rtl/spi_slave_select.v#L31-L58) apply the same mode check.
+A new start requires master mode (`mstr_o = 1`) and an idle transmitter (`tip_i = 0`). A receive pulse can still deliver a byte that has already completed. The [clock generator](../rtl/spi_baud_generator.v#L37-L52) and [slave-select controller](../rtl/spi_slave_select.v#L31-L58) apply the same mode check.
 
 | Mode | `SPISWAI` | Action on a pending byte |
 | --- | --- | --- |

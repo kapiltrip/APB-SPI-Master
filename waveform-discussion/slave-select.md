@@ -31,7 +31,7 @@ The [controller](../rtl/spi_slave_select.v#L18-L58) permits counting in master m
 
 **What if I change only the mode to `01`?** [The start task](../tb/spi_slave_select_tb.v#L40-L67) already set `spiswai = 0`. It retains that value until another assignment, so Wait would allow the count to continue. Setting `spiswai = 1` would instead release the slave. A never-initialized `X` would make this Wait condition unknown, and the Verilog `if` would take the fallback branch.
 
-**Why does the APB capture show `ss = 0` and `tip = 0` together?** The APB bench drives those signals independently. It lowers `ss` and leaves `tip` at zero at [150 ps in the original run](https://github.com/kapiltrip/APB-SPI-Master/blob/c04f56ad29c922b2bb13329ea8713c4ae6ea7910/tb/spi_apb_slave_tb.v#L149-L208) and [170 ps in the corrected run](../tb/spi_apb_slave_tb.v#L128-L169). The inverse relationship is implemented inside the separate slave-select block.
+**Why does the APB capture show `ss = 0` and `tip = 0` together?** The APB bench drives those signals independently. It lowers `ss` and leaves `tip` at zero at [150 ps in the original run](https://github.com/kapiltrip/APB-SPI-Master/blob/c04f56ad29c922b2bb13329ea8713c4ae6ea7910/tb/spi_apb_slave_tb.v#L149-L208) and [170 ps in the corrected run](../tb/spi_apb_slave_tb.v#L145-L192). The inverse relationship is implemented inside the separate slave-select block.
 
 ## Why compare with 63 for 64 cycles?
 
