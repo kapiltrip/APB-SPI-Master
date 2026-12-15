@@ -5,6 +5,7 @@
 !/README.md
 !/SPI Improvement Plan.md
 !/changes that I am making.md
+!/ModelSim Waveform Comparison.md
 !/rtl/
 !/rtl/*.v
 !/tb/

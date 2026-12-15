@@ -4,7 +4,7 @@ This Verilog project covers four blocks of an 8-bit SPI master. An APB slave int
 
 The four blocks have individual testbenches. A temporary [mode 0 loopback test](changes%20that%20I%20am%20making.md#15-december-2026) connected all four and verified every byte from `0x00` through `0xFF`. The permanent top-level module is still pending.
 
-[SPI improvement plan](SPI%20Improvement%20Plan.md) · [Change log](changes%20that%20I%20am%20making.md)
+[SPI improvement plan](SPI%20Improvement%20Plan.md) · [Change log](changes%20that%20I%20am%20making.md) · **[Old and new ModelSim waveforms](ModelSim%20Waveform%20Comparison.md)**
 
 **[Waveform discussion and index](waveform-discussion/README.md)** · Compare the original and corrected APB transfers, trace both shifter transfers and compare a completed byte with a transfer cut short by Stop mode.
 
@@ -34,6 +34,7 @@ APB-SPI-Master/
 │   └── images/                  Screenshots and plots by block
 ├── SPI Improvement Plan.md      Observed failures and planned tests
 ├── changes that I am making.md  Change log and test results
+├── ModelSim Waveform Comparison.md  Old and new traces with the clock edges to inspect
 └── README.md
 ```
 
