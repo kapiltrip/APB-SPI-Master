@@ -6,27 +6,53 @@
 
 ### [spi_apb_interface.v](rtl/spi_apb_interface.v#L110-L200)
 
-| Signal | Definition | Problem solved |
-| --- | --- | --- |
-| `apb_done` | `PSEL_i && PENABLE_i && PREADY_o` | Ignores incomplete APB accesses. |
-| `wr_enb`, `rd_enb` | `apb_done && !PSLVERR_o` with direction from `PWRITE_i` | Rejected writes leave `SPI_BR` unchanged. |
-| `dr_selected` | `PADDR_i == 3'b101` selects `SPI_DR`. | Writing `SPI_SR` cannot start SPI. |
-| `data_mosi_o`, `SPI_DR` | Separate transmit and receive registers | Later changes to `PWDATA_i` cannot alter the saved byte. |
-| `tx_pending` | Flip-flop set on data write, cleared on shifter load | `0x00` sends once. An echoed `0xFF` cannot restart SPI. |
-| `PSLVERR_o` | Error while busy or on a second pending data write | Prevents overwriting the waiting byte. |
-| `tx_mode_ok` | Run, or Wait with `SPISWAI = 0` | Blocks starts while the SPI clock is disabled. |
-| `send_data_o` | `tx_pending && mstr_o && !tip_i && tx_mode_ok` | Starts the shifter and slave select together. |
-| `sptef` | `!tx_pending` indicates an empty transmit buffer. | A queued zero counts as valid data. |
+1. **`apb_done` marks the end of an APB access.**
+
+   The FSM could stay in `ENABLE` after the master dropped `PENABLE_i`. I added `apb_done` to check that `PSEL_i`, `PENABLE_i` and `PREADY_o` are all high on the same rising `PCLK` edge.
+
+2. **`wr_enb` and `rd_enb` require a successful access.**
+
+   Both enables require `apb_done && !PSLVERR_o`. A high `PWRITE_i` selects a write and a low value selects a read. This keeps a rejected write from changing `SPI_BR`.
+
+3. **`dr_selected` identifies a data register access.**
+
+   The old default case let a write to `SPI_SR` start a transfer. I added `dr_selected = (PADDR_i == 3'b101)` so only a write to address 5 can queue a byte.
+
+4. **`data_mosi_o` holds the outgoing byte and `SPI_DR` holds the received byte.**
+
+   If I write `0xCF` and then change `PWDATA_i` to `0x42`, the shifter still gets `0xCF`. A receive pulse can update `SPI_DR` independently.
+
+5. **`tx_pending` remembers that a byte is waiting.**
+
+   An accepted data write sets this flip-flop. The APB interface clears it when the shifter loads the byte. Now `0x00` sends once and an echoed `0xFF` cannot start another transfer.
+
+6. **`PSLVERR_o` protects the pending byte.**
+
+   The interface already reported an error while SPI was busy. I extended that check to reject a second write to address 5 while the first byte is still waiting.
+
+7. **`tx_mode_ok` and `send_data_o` control when SPI starts.**
+
+   `tx_mode_ok` allows Run unconditionally and Wait only when `SPISWAI = 0`. With a byte pending and the SPI master idle, `send_data_o` starts the shifter and slave-select controller on the same edge.
+
+8. **`sptef` tells me when the transmit buffer is empty.**
+
+   I use `sptef = !tx_pending` because zero is a valid byte. Once the shifter takes it, `sptef` can be high while `tip_i` is still high.
 
 ### [spi_apb_slave_tb.v](tb/spi_apb_slave_tb.v#L77-L179)
 
-- `apb_access` holds `PENABLE` through the rising `PCLK` edge that samples `PREADY = 1`.
-- `apb_idle` lowers `PENABLE` and `PSEL` to release the bus after the last access.
-- `read_data` saves `PRDATA` before the read mux returns to zero.
+1. **`apb_access` waits for `PREADY`.**
+
+   The old testbench dropped `PENABLE` too early. This task holds it through the rising `PCLK` edge that samples `PREADY = 1`.
+
+2. **`read_data` saves the byte before `apb_idle` releases the bus.**
+
+   The [master captured `0xFF` at 195 ps](waveform-discussion/apb-interface.md#when-does-the-master-complete-a-transfer). At 200 ps, `apb_idle` lowered `PENABLE` and `PSEL`. The saved byte remained available after `PRDATA` returned to zero.
 
 ### [spi_baud_generator.v](rtl/spi_baud_generator.v#L22-L46)
 
-`half_period_s = BaudRateDivisor / 2` gives the `PCLK` cycles between SCLK toggles. The counter and strobes reuse this value.
+1. **`half_period_s` gives the number of `PCLK` cycles between SCLK toggles.**
+
+   I defined `half_period_s = BaudRateDivisor / 2` so the counter and strobes share one value. For a divisor of 8, SCLK toggles every 4 `PCLK` cycles.
 
 [Earlier code in comments](https://github.com/kapiltrip/APB-SPI-Master/commit/5579dff9801d2e8793b13870bf47026371de93f9) · [Five APB fixes and test results](https://github.com/kapiltrip/APB-SPI-Master/blob/5579dff9801d2e8793b13870bf47026371de93f9/changes%20that%20I%20am%20making.md#five-apb-failures-and-their-fixes) · [Waveforms by block](waveform-discussion/README.md)
 
@@ -34,15 +60,22 @@
 
 **Resume here** — Send `0x96` MSB first in Mode 0. Compare `mosi_send_sclk_o` in [spi_baud_generator.v](rtl/spi_baud_generator.v#L85-L113) with `mosi_o` in [spi_shifter.v](rtl/spi_shifter.v#L69-L85).
 
-| `SPI_BR` | `half_period_s` | Why the send test `count_s == half_period_s - 2` fails |
-| --- | --- | --- |
-| `0x00` | 1 | `1 - 2` underflows. No send pulse. Readback was `0x00`. |
-| `0x01` | 2 | `2 - 2 = 0` matches the idle count with `ss_i = 1`. Nine shifts rotated `0x96` to `0x2D`. |
-| `0x02` | 4 | The flag rises at count 2. The shifter acts at count 3 as SCLK rises. MOSI changed on six of eight sampling edges. |
+1. **`SPI_BR = 0x00` — Fix the missing send pulse.**
 
-All 256 loopback bytes passed at `0x02` because the [registered receive flag](rtl/spi_baud_generator.v#L71-L80) delays [MISO sampling](rtl/spi_shifter.v#L127-L132) by one `PCLK`, giving MOSI time to settle.
+   `half_period_s` is 1, so `half_period_s - 2` underflows. The counter never matches and readback was `0x00`. Generate the strobes from the upcoming SCLK edge so they work even at this divider.
 
-- [ ] Gate strobes with slave select and mode. Derive them from SCLK edges, including at `half_period_s = 1`.
-- [ ] Preload MOSI for `CPHA = 0`. Launch on edge 1 for `CPHA = 1`. Change and sample data on opposite edges.
-- [ ] Retest all three settings for 16 SCLK edges, eight stable samples and one receive pulse.
-- [ ] [spi_apb_interface.v](rtl/spi_apb_interface.v#L288-L302) — Set `SPIF` on reception, including `0x00`. Define when a read clears it.
+2. **`SPI_BR = 0x01` — Prevent the extra shift.**
+
+   The send count is `2 - 2 = 0`, which also matches while `ss_i = 1`. The shifter advanced nine times and rotated `0x96` to `0x2D`. Gate the strobes with slave selection and operating mode.
+
+3. **`SPI_BR = 0x02` — Make MOSI stable before sampling.**
+
+   The send flag rises at count 2. The shifter sees it at count 3, just as SCLK rises. MOSI changed on six of eight sampling edges. All 256 loopback bytes passed because the [registered receive flag](rtl/spi_baud_generator.v#L71-L80) delays [MISO sampling](rtl/spi_shifter.v#L127-L132) by one `PCLK`.
+
+4. **Check the first bit and the full frame.**
+
+   Preload MOSI for `CPHA = 0` and launch on edge 1 for `CPHA = 1`. Change and sample data on opposite edges. Retest all three dividers for 16 SCLK edges, eight stable samples and one receive pulse.
+
+5. **Fix `SPIF` in [spi_apb_interface.v](rtl/spi_apb_interface.v#L288-L302).**
+
+   Testing `SPI_DR != 0` misses a received `0x00` and leaves the flag high after reading a nonzero byte. Set `SPIF` when a byte arrives and define when a read clears it.
