@@ -6,7 +6,7 @@ The four blocks have been simulated individually. Top-level integration is still
 
 [SPI improvement plan](SPI%20Improvement%20Plan.md) · [Change log](changes%20that%20I%20am%20making.md)
 
-**[Waveform discussion and index](waveform-discussion/README.md)** · Follow the APB data register from 135 to 165 ps, trace both shifter transfers and compare a completed byte with a transfer cut short by Stop mode.
+**[Waveform discussion and index](waveform-discussion/README.md)** · Compare the original and corrected APB transfers, trace both shifter transfers and compare a completed byte with a transfer cut short by Stop mode.
 
 [APB interface](waveform-discussion/apb-interface.md) · [Baud generator](waveform-discussion/baud-generator.md) · [Shifter](waveform-discussion/shifter.md) · [Slave select](waveform-discussion/slave-select.md)
 
@@ -14,7 +14,7 @@ The four blocks have been simulated individually. Top-level integration is still
 
 | Block | RTL | Testbench | Observed in ModelSim |
 | --- | --- | --- | --- |
-| APB slave | [spi_apb_interface.v](rtl/spi_apb_interface.v) | [spi_apb_slave_tb.v](tb/spi_apb_slave_tb.v) | The interface presents `0xCF` for transmission at 155 ps. `PRDATA` shows `0xFF` from 165 to 175 ps. The bench drops `PENABLE` early. |
+| APB slave | [spi_apb_interface.v](rtl/spi_apb_interface.v) | [spi_apb_slave_tb.v](tb/spi_apb_slave_tb.v) | [All five accesses complete](waveform-discussion/apb-interface.md#when-does-the-master-complete-a-transfer). The master writes `0xCF` to `SPI_DR` at 155 ps and captures `0xFF` at 195 ps. |
 | Serial clock | [spi_baud_generator.v](rtl/spi_baud_generator.v) | [spi_baud_generator_tb.v](tb/spi_baud_generator_tb.v) | With a divisor of 8, SCLK toggles every four PCLK cycles while enabled. |
 | Shifter | [spi_shifter.v](rtl/spi_shifter.v) | [spi_shifter_tb.v](tb/spi_shifter_tb.v) | The two transfers load `0xC3` and `0x33`. Both receive `0xFF` with MISO held high during sampling. |
 | Slave select | [spi_slave_select.v](rtl/spi_slave_select.v) | [spi_slave_select_tb.v](tb/spi_slave_select_tb.v) | Stop mode releases the active-low select signal at 345 ps. The interrupted transfer produces no receive pulse. |

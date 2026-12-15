@@ -8,19 +8,19 @@ One successful write to `SPI_DR` should start **one full-duplex transfer**. Afte
 
 ## What to fix first
 
-| File | Observed at [c04f56a][baseline] | Change to make |
+| File | Observed at [c04f56a][baseline] | Change |
 |---|---|---|
-| [spi_apb_slave_tb.v][apb-tasks] | The bench dropped `PENABLE` early on all five accesses. | Hold `PENABLE` through the rising `PCLK` edge that samples `PREADY=1`. |
+| [spi_apb_slave_tb.v][apb-tasks] | The bench dropped `PENABLE` early on all five accesses. | **Done.** The bench holds `PENABLE` through the rising `PCLK` edge that samples `PREADY=1`. |
 | [spi_apb_interface.v][tx-start] | `0x00` never started. An `0xFF` echo started twice with `PWDATA_i` held constant. | Pulse `send_data_o` once per accepted write to address 5. |
 | [spi_apb_interface.v][write-decode] | Writing `SPI_SR` started SPI. A busy write changed `SPI_BR` despite `PSLVERR_o`. | Gate register writes on success and remove the default write to `SPI_DR`. |
 | [spi_baud_generator.v][baud-strobes] | With `sppr_i=spr_i=0`, 16 SCLK edges produced no MOSI launch strobes. | Replace `half_period_s - 2` with edge enables that work at one PCLK per half-period. |
 | [spi_shifter_tb.v][shifter-tasks] | In mode 0, `ss` rose at 695 ps. SCLK returned low at 705 ps. | Wait for the final trailing edge before releasing `ss`. |
 
-ModelSim captured the APB and shifter timing. Icarus Verilog reproduced the register and divider failures. Linked filenames point to the original source lines. Unlinked files are planned additions.
+ModelSim captured the APB and shifter timing. Icarus Verilog reproduced the register and divider failures. The table links to the original source lines. Unlinked files are planned additions.
 
 ## V1. Integration
 
-- [ ] [spi_apb_slave_tb.v][apb-tasks] — In `initialize`, `write` and `read`, hold the request from setup through all waits. Count four writes and one read on rising `PCLK` edges with `PSEL && PENABLE && PREADY`.
+- [x] [spi_apb_slave_tb.v](tb/spi_apb_slave_tb.v#L73-L156) — `initialize`, `write` and `read` hold the request through all wait cycles. [ModelSim confirmed four writes and one read](waveform-discussion/apb-interface.md#when-does-the-master-complete-a-transfer) on rising `PCLK` edges with `PSEL && PENABLE && PREADY`.
 - [ ] `spi_top.v` — In `SPI_Top`, route `send_data_o` to the shifter and select controller. Feed `BaudRateDivisor_o` to the frame counter and `receive_data_o` to the shifter and APB.
 - [ ] `spi_top_tb.sv` — Set `SPI_CR_1=0x50`, `SPI_BR=0x02`. Write `0x96` to address 5. Verify eight mode 0 clocks, MSB first, and read back the slave’s `0x69` reply.
 

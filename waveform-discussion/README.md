@@ -6,7 +6,7 @@
 
 | Module | What to trace | Extra check |
 | --- | --- | --- |
-| [APB interface](apb-interface.md) | Follow `CF` into the data register at 145 ps and out to the shifter at 155 ps. Find `FF` at 165 ps. | [Valid zero or missed receive?](apb-interface.md#what-if-the-byte-is-zero-or-the-receive-pulse-is-shorter) |
+| [APB interface](apb-interface.md) | Follow `CF` into the data register at 155 ps and `FF` into `read_data` at 195 ps. Compare the original access that ended early. | [Valid zero or missed receive?](apb-interface.md#what-if-the-byte-is-zero-or-the-receive-pulse-is-shorter) |
 | [Baud generator](baud-generator.md) | Count four PCLK periods per SCLK toggle. Compare the send and receive strobes. | [Which pair does the shifter use?](baud-generator.md#how-do-the-flags-reach-the-shifter) |
 | [Shifter](shifter.md) | Read `C3` LSB first and `33` MSB first. Follow all eight sample positions. | [How can the same bits produce 69 and 96?](shifter.md#what-changes-when-miso-carries-mixed-bits) |
 | [Slave select](slave-select.md) | Compare an interrupted frame at 345 ps with a receive pulse at 675 ps. | [What does SPISWAI change in Wait?](slave-select.md#what-happens-if-the-same-frame-enters-wait) |
@@ -19,8 +19,11 @@ The four blocks run independently. Each testbench has its own time origin and a 
 
 ## Question index
 
+The first APB entry uses the corrected testbench. The remaining APB questions refer to the [original capture](apb-interface.md#original-run).
+
 | Module | Question | Where to look |
 | --- | --- | --- |
+| [APB interface](apb-interface.md) | [When does the master complete a transfer?](apb-interface.md#when-does-the-master-complete-a-transfer) | Corrected write at 155 ps and read at 195 ps |
 | [APB interface](apb-interface.md) | [Why is PREADY still low?](apb-interface.md#why-is-pready-still-low) | 65, 72 and 75 ps |
 | [APB interface](apb-interface.md) | [Why does CR2 store 02 instead of C2?](apb-interface.md#why-does-cr2-store-02-instead-of-c2) | Cursors at 84 and 201 ps |
 | [APB interface](apb-interface.md) | [Who generates wr_enb?](apb-interface.md#who-generates-wr_enb) | 135 ps, entry into ENABLE |
@@ -40,9 +43,9 @@ The four blocks run independently. Each testbench has its own time origin and a 
 
 ## Evidence and references
 
-The examples use ModelSim 2020.1. The eight original screenshots from 13 December 2026 are joined by four new ModelSim captures and eight timing plots drawn from exported simulation data. The plots with a dark green background show selected signals at a larger scale. The mixed MISO, receive-priority and Wait comparisons use temporary simulator input overrides. The RTL and testbenches are unchanged.
+The examples use ModelSim 2020.1. The collection includes eight original screenshots from 13 December 2026, four additional ModelSim captures and nine timing plots drawn from exported simulation data. The plots with a dark green background show selected signals at a larger scale. The mixed MISO, receive-priority and Wait comparisons use temporary simulator input overrides. The 15 December APB plot uses the updated testbench with the same RTL.
 
-The [APB bench](../tb/spi_apb_slave_tb.v#L197-L211) supplies its own incoming byte. The [shifter bench](../tb/spi_shifter_tb.v#L55-L127) produces its own clock and strobes. These observations describe block behavior. Top-level integration is pending.
+The [APB bench](../tb/spi_apb_slave_tb.v#L158-L172) supplies its own incoming byte. The [shifter bench](../tb/spi_shifter_tb.v#L55-L127) produces its own clock and strobes. These observations describe block behavior. Top-level integration is pending.
 
 - [Arm AMBA APB Protocol Specification, IHI 0024D](https://documentation-service.arm.com/static/60d5b505677cf7536a55c245#page=20), chapter 3, write and read transfers.
 - *ModelSim User’s Manual*, v2020.1, “Waveform Analysis”, pp. 315–316, adding cursors and measuring time.

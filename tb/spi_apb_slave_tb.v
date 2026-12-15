@@ -7,12 +7,13 @@ reg PCLK=1'b0;
 reg PRESET_n;
 reg [`APB_ADDR_WIDTH-1:0] PADDR;
 reg PWRITE;
-reg PSEL;
-reg PENABLE;
+reg PSEL = 1'b0;
+reg PENABLE = 1'b0;
 reg [`APB_DATA_WIDTH-1:0] PWDATA;
 reg receive_data;
 wire send_data;
 wire [`APB_DATA_WIDTH-1:0] PRDATA;
+reg [`APB_DATA_WIDTH-1:0] read_data;
 wire PREADY;
 wire PSLVERR;
 reg tip;
@@ -66,131 +67,91 @@ task reset;
         PRESET_n = 1'b1;
     end
 endtask
-//To work from here . 
-// Behaving like a apb master doing apb transactions 
+
+// The testbench acts as the APB master.
+
+task apb_access;
+    begin
+        // Keep PSEL, address, direction and data as driven in SETUP.
+        @(negedge PCLK);
+        PENABLE = 1'b1;
+
+        // Hold the request until a rising edge of PCLK samples PREADY high.
+        @(posedge PCLK);
+        while (PREADY !== 1'b1) begin
+            @(posedge PCLK);
+        end
+    end
+endtask
+
+task apb_idle;
+    begin
+        @(negedge PCLK);
+        PENABLE = 1'b0;
+        PSEL = 1'b0;
+    end
+endtask
 
 task initialize;
     begin
-        // behaving like a setup phase block 
-
+        // In SETUP, select the slave and keep PENABLE low.
         @(negedge PCLK)
-        PADDR = 3'b0;   // spi_cr_1 , basically setup phase for cr1 
+        PADDR = 3'b0;   // Select SPI_CR_1 for the first write.
         PWRITE = 1'b1;
         PSEL = 1'b1;
         PENABLE =1'b0;
         PWDATA = 8'b1111_0100;
         ss=1'b1;
         tip = 1'b0;
-        // SPI hardware is currently doing a transfer through miso or mosi 
-        // this is the access phase, 
-        // i can tell that by seeing the penable , set by apb master 
+        apb_access;
 
+        // Keep PSEL high between consecutive configuration writes.
         @(negedge PCLK)
-        PADDR = 3'b0;
-        PWRITE = 1'b1;
-        PSEL = 1'b1;
-        PENABLE =1'b1;
-        PWDATA = 8'b1111_0100;
-
-        @(negedge PCLK)
-        PADDR = 3'b0;
-        PWRITE = 1'b1;
-        PSEL = 1'b1;
-        PENABLE =1'b0;
-        PWDATA = 8'b1111_0100;
-// first write transaction is completed 
-
-        @(negedge PCLK)
-        PADDR = 3'b1;  // writing to cr2 
+        PADDR = 3'b1;  // Write to SPI_CR_2.
         PWRITE = 1'b1;
         PSEL = 1'b1;
         PENABLE =1'b0;
         PWDATA = 8'b1100_0010;
+        apb_access;
 
         @(negedge PCLK)
-        PADDR = 3'b1;
-        PWRITE = 1'b1;
-        PSEL = 1'b1;
-        PENABLE =1'b1;
-        PWDATA = 8'b1100_0010;
-
-        @(negedge PCLK)
-        PADDR = 3'b1;
-        PWRITE = 1'b1;
-        PSEL = 1'b1;
-        PENABLE =1'b0;
-        PWDATA = 8'b1100_0010;
-// writing to cr2 finished 
-
-        @(negedge PCLK)
-        PADDR = 3'b010;  // writing to br 
-
+        PADDR = 3'b010;  // Write the baud rate settings to SPI_BR.
         PWRITE = 1'b1;
         PSEL = 1'b1;
         PENABLE =1'b0;
         PWDATA = 8'b0010_0111;
-
-        @(negedge PCLK)
-        PADDR = 3'b010;
-        PWRITE = 1'b1;
-        PSEL = 1'b1;
-        PENABLE =1'b1;
-        PWDATA = 8'b0010_0111;
-
-        @(negedge PCLK)
-        PADDR = 3'b010;
-        PWRITE = 1'b1;
-        PSEL = 1'b1;
-        PENABLE =1'b0;
-        PWDATA = 8'b0010_0111;
+        apb_access;
+        apb_idle;
     end
 endtask
 
 task write;
     begin
         @(negedge PCLK)
-        PADDR = 3'b101;  // writing to dr 
+        PADDR = 3'b101;  // Write the transmit byte to SPI_DR.
         PWRITE = 1'b1;
         PSEL = 1'b1;
         PENABLE =1'b0;
         PWDATA = 8'b1100_1111;
         tip=1'b0;
 
-        @(negedge PCLK)
-        PADDR = 3'b101;
-        PWRITE = 1'b1;
-        PSEL = 1'b1;
-        PENABLE =1'b1;
-        PWDATA = 8'b1100_1111;
-
-        @(negedge PCLK)
-        PADDR = 3'b101;
-        PWRITE = 1'b1;
-        PSEL = 1'b1;
-        PENABLE =1'b0;
-        PWDATA = 8'b1100_1111;
+        apb_access;
+        apb_idle;
     end
 endtask
 
 task read;
     begin
         @(negedge PCLK)
-        PADDR = 3'b101;    // will read from dr 
+        PADDR = 3'b101;    // Read the received byte from SPI_DR.
         PWRITE = 1'b0;
         PSEL = 1'b1;
         PENABLE =1'b0;
 
-        @(negedge PCLK)
-        PADDR = 3'b101;
-        PWRITE = 1'b0;
-        PSEL = 1'b1;
-        PENABLE =1'b1;
-
-        @(negedge PCLK)
-        PADDR = 3'b101;
-        PWRITE = 1'b0;
-        PSEL = 1'b1;
-        PENABLE =1'b0;
+        apb_access;
+        // Sample PRDATA on the completion edge, before returning to IDLE.
+        read_data = PRDATA;
+        apb_idle;
     end
 endtask
 
