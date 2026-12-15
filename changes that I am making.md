@@ -1,6 +1,6 @@
 # Changes that I am making
 
-[APB interface](#spi_apb_interfacev) · [APB testbench](#spi_apb_slave_tbv) · [Baud generator](#spi_baud_generatorv) · **[Resume at TODO](#todo)**
+[spi_apb_interface.v](#spi_apb_interfacev) · [spi_apb_slave_tb.v](#spi_apb_slave_tbv) · [spi_baud_generator.v](#spi_baud_generatorv) · **[Resume at TODO](#todo)**
 
 ## 15 December 2026
 
@@ -60,22 +60,22 @@
 
 **Resume here** — Send `0x96` MSB first in Mode 0. Compare `mosi_send_sclk_o` in [spi_baud_generator.v](rtl/spi_baud_generator.v#L85-L113) with `mosi_o` in [spi_shifter.v](rtl/spi_shifter.v#L69-L85).
 
-1. **`SPI_BR = 0x00` — Fix the missing send pulse.**
+1. **[spi_baud_generator.v](rtl/spi_baud_generator.v#L101-L110) — Fix the missing send pulse at `SPI_BR = 0x00`.**
 
    `half_period_s` is 1, so `half_period_s - 2` underflows. The counter never matches and readback was `0x00`. Generate the strobes from the upcoming SCLK edge so they work even at this divider.
 
-2. **`SPI_BR = 0x01` — Prevent the extra shift.**
+2. **[spi_baud_generator.v](rtl/spi_baud_generator.v#L85-L113) — Prevent the extra shift at `SPI_BR = 0x01`.**
 
    The send count is `2 - 2 = 0`, which also matches while `ss_i = 1`. The shifter advanced nine times and rotated `0x96` to `0x2D`. Gate the strobes with slave selection and operating mode.
 
-3. **`SPI_BR = 0x02` — Make MOSI stable before sampling.**
+3. **[spi_baud_generator.v](rtl/spi_baud_generator.v#L101-L110) and [spi_shifter.v](rtl/spi_shifter.v#L78-L85) — Keep MOSI stable before sampling at `SPI_BR = 0x02`.**
 
    The send flag rises at count 2. The shifter sees it at count 3, just as SCLK rises. MOSI changed on six of eight sampling edges. All 256 loopback bytes passed because the [registered receive flag](rtl/spi_baud_generator.v#L71-L80) delays [MISO sampling](rtl/spi_shifter.v#L127-L132) by one `PCLK`.
 
-4. **Check the first bit and the full frame.**
+4. **[spi_shifter.v](rtl/spi_shifter.v#L44-L90) — Check the first bit and the full frame.**
 
    Preload MOSI for `CPHA = 0` and launch on edge 1 for `CPHA = 1`. Change and sample data on opposite edges. Retest all three dividers for 16 SCLK edges, eight stable samples and one receive pulse.
 
-5. **Fix `SPIF` in [spi_apb_interface.v](rtl/spi_apb_interface.v#L288-L302).**
+5. **[spi_apb_interface.v](rtl/spi_apb_interface.v#L288-L302) — Set `SPIF` when a byte arrives, including `0x00`.**
 
-   Testing `SPI_DR != 0` misses a received `0x00` and leaves the flag high after reading a nonzero byte. Set `SPIF` when a byte arrives and define when a read clears it.
+   The current `SPI_DR != 0` test misses a received `0x00` and leaves the flag high after reading a nonzero byte. Use the receive pulse to set the flag and define which read clears it.
