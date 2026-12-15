@@ -1,6 +1,6 @@
 # APB SPI Master waveform discussion
 
-[Project overview](../README.md) · [Run the simulations](../README.md#run-a-simulation) · [Question index](#question-index) · [References](#evidence-and-references)
+[Project overview](../README.md) · [Run the simulations](../README.md#run-a-simulation) · [Question index](#question-index) · [Old and new waveforms](../ModelSim%20Waveform%20Comparison.md#index) · [How to scale](#how-to-scale-the-waveform-library) · [References](#evidence-and-references)
 
 ## Choose a block
 
@@ -43,9 +43,53 @@ The first three APB questions use the current RTL. The other APB questions refer
 | [Slave select](slave-select.md) | [Why compare with 63 for 64 cycles?](slave-select.md#why-compare-with-63-for-64-cycles) | 655–685 ps, uninterrupted count |
 | [Slave select](slave-select.md) | [What happens if the same frame enters Wait?](slave-select.md#what-happens-if-the-same-frame-enters-wait) | Wait with SPISWAI low and high |
 
+## How to scale the waveform library
+
+Give each new test case **one page in its module folder** and keep every run on that page. Use [ModelSim Waveform Comparison.md](../ModelSim%20Waveform%20Comparison.md#index) as the master index. The first 25 comparisons already have numbered sections there. Keep those links working as the collection grows.
+
+### Where each case goes
+
+Use the next unused number for each new case and keep it across revisions. The first 25 cases correspond to `WF-001` through `WF-025`, so the next is `WF-026`. Add a row to the master index and link the case from the relevant block page.
+
+| ID | Module | Test case | Status |
+| --- | --- | --- | --- |
+| WF-010 | APB interface | [One write followed by an echo](../ModelSim%20Waveform%20Comparison.md#10-one-write-followed-by-an-echo) | Fixed |
+| WF-018 | APB interface | [SPIF misses a received zero](../ModelSim%20Waveform%20Comparison.md#18-why-spif-misses-a-received-zero) | Open |
+| WF-019 | Baud generator | [Four clocks per SCLK half-period](../ModelSim%20Waveform%20Comparison.md#19-four-clocks-per-sclk-half-period) | Unchanged |
+
+Use this layout for individual pages. The echo case illustrates the naming convention.
+
+```text
+waveform-discussion/
+├── apb-interface/
+│   └── 010-duplicate-transmission.md
+├── baud-generator/
+├── shifter/
+├── slave-select/
+├── integration/
+└── images/
+    └── apb-interface/
+        └── 010-duplicate-transmission/
+            ├── v1-original.png
+            ├── v1-full.png
+            ├── v2-first-fix.png
+            └── v2-full.png
+```
+
+Use `integration/` when a test follows a transfer across blocks. Mirror the module and case names under `images/`. When adding the first nested files, extend the [`.gitignore`](../.gitignore) rules for the case pages and screenshots so Git tracks them.
+
+### What to put on the page
+
+1. **State the problem.** Give the inputs, expected result and observed failure. Link the RTL file and commit used for each run.
+2. **Show the old and new ModelSim captures.** Stack the original green waveforms in the same signal order and at the same time scale. Mark the edge with the yellow cursor. Include both expanded captures under **Full signal view**.
+3. **Point to the evidence.** Name the signals and time, show the relevant old and revised RTL snippets, then explain the result. In the echo test, count `wr_enb` and `send_data_o` pulses. At 175 ps the old design requests a second send after just one write.
+4. **Keep the history.** Save failed attempts and later fixes as `v3`, `v4` and so on. Keep the same case ID and update its status. Repeat a waveform wherever it helps explain another signal, even if the image is identical.
+
+[Back to the comparison index](../ModelSim%20Waveform%20Comparison.md#index) · [Choose a block](#choose-a-block)
+
 ## Evidence and references
 
-The examples use ModelSim 2020.1. The collection includes eight original screenshots from 13 December 2026, four additional ModelSim captures and nine timing plots drawn from exported simulation data. The dark green plots show selected signals at a larger scale. The echo, mixed MISO, receive-priority and Wait comparisons use temporary simulator input overrides. The 15 December APB plot and flip-flop diagram show the current transmit logic.
+The four block pages use ModelSim 2020.1. They include eight original screenshots from 13 December 2026, four additional ModelSim captures and nine timing plots drawn from exported simulation data. The dark green plots show selected signals at a larger scale. The echo, mixed MISO, receive-priority and Wait comparisons use temporary simulator input overrides. The 15 December APB plot and flip-flop diagram show the current transmit logic.
 
 The [APB bench](../tb/spi_apb_slave_tb.v#L181-L195) supplies its own incoming byte. The [shifter bench](../tb/spi_shifter_tb.v#L55-L127) produces its own clock and strobes. These observations describe block behavior. Top-level integration is pending.
 
